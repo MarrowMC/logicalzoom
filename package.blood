@@ -1,0 +1,9 @@
+Package {
+    name: "logicalzoom"
+    caps: []
+    unloaded: ["marrow.blood"]
+    deps: [
+        Dep { name: "content", caps: [] },
+        Dep { name: "marrow", caps: [] }
+    ]
+}

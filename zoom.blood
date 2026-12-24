@@ -1,0 +1,239 @@
+namespace logicalzoom
+
+// Pure, zero-allocation zoom state machine and projection math matching
+// upstream `LogicalGeekBoy/logical_zoom` `v0.0.37` (`718b8e9f`).
+//
+// Upstream semantics (`LogicalZoom.java` + `LogicalZoomMixin.java`):
+// - `zoomLevel = (float) 0.23`.
+// - Hold-to-zoom while `keyBinding.isDown()` (suppressed whenever a GUI screen
+//   is open or the client is not in a world).
+// - On `zoomStarting()` (`isZooming && !currentlyZoomed`): saves
+//   `originalSmoothCameraEnabled = options.smoothCamera`, marks
+//   `currentlyZoomed = true`, and enables `options.smoothCamera = true`.
+// - On `zoomStopping()` (`!isZooming && currentlyZoomed`): marks
+//   `currentlyZoomed = false` and restores `options.smoothCamera` to
+//   `originalSmoothCameraEnabled`.
+// - In `GameRenderer.renderLevel`, scales the world projection matrix in XY by
+//   `1.0f / zoomLevel` (leaving Z and `hudFov` untouched). For a perspective
+//   projection with vertical FOV `f`, `P'[1][1] = (1 / z) / tan(f / 2)`, which
+//   equals an effective vertical FOV of `2 * atan(z * tan(f / 2))`.
+// - In `GameRenderer.renderItemInHand`, skips `submitHandsWithItems` while
+//   `isZooming && cameraType.isFirstPerson()`.
+
+/// Exact upstream zoom factor (`LogicalZoom.zoomLevel = (float) 0.23`).
+pub const ZOOM_LEVEL: f32 = 0.23f32
+
+/// Neutral multiplicative scale when not zooming.
+pub const NEUTRAL_SCALE: f32 = 1.0f32
+
+/// Transition action to apply to `Options.smoothCamera` after a zoom step.
+@derive(Copy, Eq)
+pub enum SmoothCameraAction {
+    /// Leave `Options.smoothCamera` untouched.
+    Unchanged
+    /// Set `Options.smoothCamera = true`.
+    Enable
+    /// Set `Options.smoothCamera = false`.
+    Disable
+}
+
+/// Session-only zoom state mirroring `LogicalZoom.currentlyZoomed` and `originalSmoothCameraEnabled`.
+@derive(Copy, Eq)
+pub struct ZoomState {
+    /// `true` while zoom is actively engaged.
+    pub currently_zoomed: bool
+    /// Saved `Options.smoothCamera` value captured when the current zoom began.
+    pub original_smooth_camera: bool
+}
+
+/// Per-frame host inputs consumed by `zoom_step`.
+@derive(Copy)
+pub struct ZoomInput {
+    /// `true` while the bound `key.logical_zoom.zoom` `KeyMapping` is held down.
+    pub keybind_down: bool
+    /// `true` while any vanilla or Marrow GUI screen (chat, inventory, pause, title) is open.
+    pub screen_open: bool
+    /// `true` while the client is connected to an active level with a local player.
+    pub in_world: bool
+    /// `true` when `Options.getCameraType().isFirstPerson()`.
+    pub is_first_person: bool
+    /// Current `Options.smoothCamera` value before this step executes.
+    pub current_smooth_camera: bool
+    /// Current unscaled vertical world FOV in degrees from `Camera.getFov()` (includes sprint, speed, spyglass, fluid, and `Options.fov`).
+    pub base_fov_deg: f32
+}
+
+/// Per-frame host outputs produced by `zoom_step` or `zoom_reset`.
+@derive(Copy)
+pub struct ZoomOutput {
+    /// `true` when zoom is active on this frame.
+    pub zooming: bool
+    /// `true` only on the rising edge (`!was_zoomed && zooming`).
+    pub started: bool
+    /// `true` only on the falling edge (`was_zoomed && !zooming`).
+    pub stopped: bool
+    /// Exact XY projection-matrix multiplier (`1.0 / 0.23` while zooming, `1.0` otherwise).
+    pub projection_scale: f32
+    /// Tangent-space FOV multiplier (`0.23` while zooming, `1.0` otherwise).
+    pub tangent_fov_scale: f32
+    /// Equivalent linear vertical-FOV-degree multiplier (`zoomed_fov_deg / base_fov_deg`), or `1.0` when idle or `base_fov_deg` is invalid.
+    pub linear_fov_scale: f32
+    /// Edge-triggered update for `Options.smoothCamera`.
+    pub smooth_camera: SmoothCameraAction
+    /// `true` when `FirstPersonHandsAndItemsRenderer.submitHandsWithItems` must be suppressed.
+    pub hide_hand: bool
+}
+
+/// Returns a fresh, idle `ZoomState`.
+@budget(max_heap_allocs: 0)
+pub fn zoom_state_new() -> ZoomState {
+    ZoomState {
+        currently_zoomed: false,
+        original_smooth_camera: false,
+    }
+}
+
+/// Returns `true` when zoom should be active for the given input flags.
+@budget(max_heap_allocs: 0)
+pub fn should_zoom(keybind_down: bool, screen_open: bool, in_world: bool) -> bool {
+    keybind_down && !screen_open && in_world
+}
+
+/// Returns the exact XY world projection-matrix scale (`1.0f32 / ZOOM_LEVEL` when zooming, `1.0f32` otherwise).
+@budget(max_heap_allocs: 0)
+pub fn projection_scale(zooming: bool) -> f32 {
+    if zooming {
+        NEUTRAL_SCALE / ZOOM_LEVEL
+    } else {
+        NEUTRAL_SCALE
+    }
+}
+
+/// Returns the tangent-space FOV factor (`ZOOM_LEVEL` when zooming, `1.0f32` otherwise).
+@budget(max_heap_allocs: 0)
+pub fn tangent_fov_scale(zooming: bool) -> f32 {
+    if zooming {
+        ZOOM_LEVEL
+    } else {
+        NEUTRAL_SCALE
+    }
+}
+
+/// Computes the exact effective vertical FOV in degrees produced by scaling a
+/// perspective projection matrix's X and Y axes by `1.0f32 / ZOOM_LEVEL`.
+///
+/// Returns `.None` when `base_fov_deg` is non-finite or outside `(0.0, 180.0)`.
+@budget(max_heap_allocs: 0)
+pub fn zoomed_fov_deg(base_fov_deg: f32) -> Option<f32> {
+    if !std.f32.is_finite(base_fov_deg) || base_fov_deg <= 0.0f32 || base_fov_deg >= 180.0f32 {
+        return .None
+    }
+    let scale_f64: f64 = (NEUTRAL_SCALE / ZOOM_LEVEL).to_f64()
+    let deg_to_rad: f64 = std.f64.PI / 180.0f64
+    let rad_to_deg: f64 = 180.0f64 / std.f64.PI
+    let half_rad: f64 = base_fov_deg.to_f64() * 0.5f64 * deg_to_rad
+    let tan_half: f64 = std.f64.tan(half_rad)
+    if !std.f64.is_finite(tan_half) || tan_half <= 0.0f64 {
+        return .None
+    }
+    let zoomed_half: f64 = std.f64.atan(tan_half / scale_f64)
+    let out: f32 = (zoomed_half * 2.0f64 * rad_to_deg).to_f32()
+    if !std.f32.is_finite(out) || out <= 0.0f32 || out >= 180.0f32 {
+        return .None
+    }
+    .Some(out)
+}
+
+/// Computes the linear vertical-FOV-degree multiplier matching upstream's
+/// `projectionMatrix.scale(1.0f / 0.23f, 1.0f / 0.23f, 1.0f)` for `base_fov_deg`.
+///
+/// Fails closed to `1.0f32` when `zooming` is `false` or `base_fov_deg` is invalid.
+@budget(max_heap_allocs: 0)
+pub fn linear_fov_scale_for(base_fov_deg: f32, zooming: bool) -> f32 {
+    if !zooming {
+        return NEUTRAL_SCALE
+    }
+    let .Some(zfov) = zoomed_fov_deg(base_fov_deg) else {
+        return NEUTRAL_SCALE
+    }
+    let ratio: f32 = zfov / base_fov_deg
+    if !std.f32.is_finite(ratio) || ratio <= 0.0f32 {
+        return NEUTRAL_SCALE
+    }
+    ratio
+}
+
+/// Returns `true` when first-person hands and held items must be hidden.
+@budget(max_heap_allocs: 0)
+pub fn should_hide_first_person_hand(zooming: bool, is_first_person: bool) -> bool {
+    zooming && is_first_person
+}
+
+/// Applies a `SmoothCameraAction` to a `bool` representing `Options.smoothCamera`.
+@budget(max_heap_allocs: 0)
+pub fn apply_smooth_camera_action(current: bool, action: SmoothCameraAction) -> bool {
+    match action {
+        .Unchanged => current,
+        .Enable => true,
+        .Disable => false,
+    }
+}
+
+/// Advances `state` by one render frame, matching `LogicalZoom.manageSmoothCamera`
+/// and `LogicalZoomMixin`.
+@budget(max_heap_allocs: 0)
+pub fn zoom_step(mut state: ZoomState, input: ZoomInput) -> ZoomOutput {
+    let zooming: bool = should_zoom(input.keybind_down, input.screen_open, input.in_world)
+    let started: bool = zooming && !state.currently_zoomed
+    let stopped: bool = !zooming && state.currently_zoomed
+    let smooth_action: SmoothCameraAction = if started {
+        state.original_smooth_camera = input.current_smooth_camera
+        state.currently_zoomed = true
+        .Enable
+    } else if stopped {
+        state.currently_zoomed = false
+        if state.original_smooth_camera {
+            .Enable
+        } else {
+            .Disable
+        }
+    } else {
+        .Unchanged
+    }
+
+    ZoomOutput {
+        zooming,
+        started,
+        stopped,
+        projection_scale: projection_scale(zooming),
+        tangent_fov_scale: tangent_fov_scale(zooming),
+        linear_fov_scale: linear_fov_scale_for(input.base_fov_deg, zooming),
+        smooth_camera: smooth_action,
+        hide_hand: should_hide_first_person_hand(zooming, input.is_first_person),
+    }
+}
+
+/// Forces zoom off and returns the restore `ZoomOutput` for disconnect, world
+/// change, or shutdown. If already idle, returns neutral outputs with `.Unchanged`.
+@budget(max_heap_allocs: 0)
+pub fn zoom_reset(mut state: ZoomState) -> ZoomOutput {
+    let was_zoomed: bool = state.currently_zoomed
+    let restore_smooth: bool = state.original_smooth_camera
+    state.currently_zoomed = false
+    state.original_smooth_camera = false
+    let smooth_action: SmoothCameraAction = if was_zoomed {
+        if restore_smooth { .Enable } else { .Disable }
+    } else {
+        .Unchanged
+    }
+    ZoomOutput {
+        zooming: false,
+        started: false,
+        stopped: was_zoomed,
+        projection_scale: NEUTRAL_SCALE,
+        tangent_fov_scale: NEUTRAL_SCALE,
+        linear_fov_scale: NEUTRAL_SCALE,
+        smooth_camera: smooth_action,
+        hide_hand: false,
+    }
+}

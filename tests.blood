@@ -1,0 +1,470 @@
+namespace logicalzoom
+
+// Unit, property, MCNT content-pack, `marrow.SimHost`, and zero-allocation
+// budget tests for Logical Zoom.
+
+priv fn bytes_eq_str(raw: [u8], expected: str) -> bool {
+    let exp: [u8] = expected
+    if raw.len() != exp.len() {
+        return false
+    }
+    let i: u64 = 0u64
+    while i < raw.len() {
+        if raw[i] != exp[i] {
+            return false
+        }
+        i += 1u64
+    }
+    true
+}
+
+priv fn approx_eq_f64(a: f64, b: f64, tol: f64) -> bool {
+    std.f64.abs(a - b) <= tol
+}
+
+@overflow(wrap)
+priv fn xorshift64(mut s: u64) -> u64 {
+    let x: u64 = s
+    x = x ^ (x << 13u64)
+    x = x ^ (x >> 7u64)
+    x = x ^ (x << 17u64)
+    s = x
+    x
+}
+
+priv fn sim_fov(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> f32 {
+    std.sync.Shared.with_mutex<marrow.SimState, f32>(s, |mut st: marrow.SimState| -> f32 {
+        st.fov_scale
+    })
+}
+
+@budget(max_heap_allocs: 0)
+priv fn budget_zoom_step_probe(mut st: ZoomState, input: ZoomInput) -> ZoomOutput {
+    zoom_step(mut st, input)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn budget_zoom_reset_probe(mut st: ZoomState) -> ZoomOutput {
+    zoom_reset(mut st)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn budget_fov_math_probe(base_fov: f32) -> (f32, f32, f32, bool) {
+    let p: f32 = projection_scale(true)
+    let t: f32 = tangent_fov_scale(true)
+    let l: f32 = linear_fov_scale_for(base_fov, true)
+    let h: bool = should_hide_first_person_hand(true, true)
+    (p, t, l, h)
+}
+
+test "content_pack_registers_exact_upstream_keybind" {
+    let b: content.ContentPackBuilder = content.ContentPackBuilder.new()
+    register_content(mut b)
+    let res: Result<Vec<u8>, content.ContentError> = content.ContentPackBuilder.finish_checked(move b)
+    let .Ok { value } = res else {
+        assert false
+        return
+    }
+    let raw: [u8] = value.view_of()
+
+    // Logical Zoom registers strictly 1 keybind and zero other content records.
+    let t: u64 = 0u64
+    while t < 16u64 {
+        let expected: u32 = if t == content.TBL_KEYBIND { 1u32 } else { 0u32 }
+        assert content.count_of(raw, t) == expected
+        t += 1u64
+    }
+
+    let h: u64 = zoom_keybind_hash()
+    assert h == content.id_hash("logical_zoom", "zoom")
+    assert h == content.id_hash_full("logical_zoom:zoom")
+
+    let .Some(kb) = content.find_keybind(raw, h) else {
+        assert false
+        return
+    }
+    assert kb.id_hash == h
+    assert kb.default_key == 67u16
+    assert kb.mod_mask == 0u16
+    assert kb.context == content.KEYCTX_INGAME
+
+    let .Some(kb0) = content.keybind_at(raw, 0u32) else {
+        assert false
+        return
+    }
+    assert kb0 == kb
+
+    let name_bytes: [u8] = content.read_str(raw, kb.name_off, kb.name_len)
+    let cat_bytes: [u8] = content.read_str(raw, kb.category_off, kb.category_len)
+    assert bytes_eq_str(name_bytes, "logical_zoom:zoom")
+    assert bytes_eq_str(cat_bytes, "key.category.logicalzoom.logical_zoom")
+}
+
+test "projection_and_fov_math_matches_upstream_matrix_scale" {
+    assert ZOOM_LEVEL == 0.23f32
+    assert projection_scale(false) == 1.0f32
+    assert projection_scale(true) == 1.0f32 / 0.23f32
+    assert tangent_fov_scale(false) == 1.0f32
+    assert tangent_fov_scale(true) == 0.23f32
+
+    // Verify exact perspective-matrix equivalence P'[1][1] = (1/0.23) * P[1][1]
+    // across every integer degree in 1..=179, including 30, 70, 90, 110, 135.
+    let s: f64 = (1.0f32 / ZOOM_LEVEL).to_f64()
+    let deg_to_rad: f64 = std.f64.PI / 180.0f64
+    let prev_zoomed: f32 = 0.0f32
+    let d: u32 = 1u32
+    while d <= 179u32 {
+        let base: f32 = d.to_f32()
+        let .Some(zf) = zoomed_fov_deg(base) else {
+            assert false
+            return
+        }
+        assert zf > 0.0f32 && zf < base
+        assert zf > prev_zoomed
+        prev_zoomed = zf
+
+        let p11_base: f64 = 1.0f64 / std.f64.tan(base.to_f64() * 0.5f64 * deg_to_rad)
+        let p11_zoomed: f64 = 1.0f64 / std.f64.tan(zf.to_f64() * 0.5f64 * deg_to_rad)
+        let p11_expected: f64 = s * p11_base
+        let rel_err: f64 = std.f64.abs(p11_zoomed - p11_expected) / p11_expected
+        assert rel_err < 1.0e-5f64
+
+        let lin: f32 = linear_fov_scale_for(base, true)
+        assert lin > 0.0f32 && lin < 1.0f32
+        assert approx_eq_f64((base * lin).to_f64(), zf.to_f64(), 1.0e-4f64)
+        assert linear_fov_scale_for(base, false) == 1.0f32
+        d += 1u32
+    }
+
+    // Spot-check canonical Minecraft FOV settings (70 default, 90, 110 Quake Pro, 135 max).
+    let .Some(z70) = zoomed_fov_deg(70.0f32) else {
+        assert false
+        return
+    }
+    let .Some(z90) = zoomed_fov_deg(90.0f32) else {
+        assert false
+        return
+    }
+    let .Some(z110) = zoomed_fov_deg(110.0f32) else {
+        assert false
+        return
+    }
+    let .Some(z135) = zoomed_fov_deg(135.0f32) else {
+        assert false
+        return
+    }
+    assert approx_eq_f64(z70.to_f64(), 18.2976f64, 1.0e-4f64)
+    assert approx_eq_f64(z90.to_f64(), 25.9055f64, 1.0e-4f64)
+    assert approx_eq_f64(z110.to_f64(), 36.3680f64, 1.0e-4f64)
+    assert approx_eq_f64(z135.to_f64(), 58.0841f64, 1.0e-4f64)
+
+    // Spyglass (70 * 0.1 = 7 deg) and sprint (70 * 1.15 = 80.5 deg) compose cleanly.
+    let .Some(z_spy) = zoomed_fov_deg(7.0f32) else {
+        assert false
+        return
+    }
+    let .Some(z_spr) = zoomed_fov_deg(80.5f32) else {
+        assert false
+        return
+    }
+    assert z_spy < 2.0f32 && z_spy > 1.5f32
+    assert z_spr > z70 && z_spr < z90
+}
+
+test "fov_math_fails_closed_on_invalid_inputs" {
+    let nan: f32 = std.f32.from_bits(0x7FC0_0000u32)
+    let pos_inf: f32 = std.f32.from_bits(0x7F80_0000u32)
+    let neg_inf: f32 = std.f32.from_bits(0xFF80_0000u32)
+    let bad: [f32; 8] = [0.0f32, -0.0f32, -1.0f32, -70.0f32, 180.0f32, 240.0f32, nan, pos_inf]
+    let i: u64 = 0u64
+    while i < bad.len() {
+        assert zoomed_fov_deg(bad[i]).is_none()
+        assert linear_fov_scale_for(bad[i], true) == 1.0f32
+        assert linear_fov_scale_for(bad[i], false) == 1.0f32
+        i += 1u64
+    }
+    assert zoomed_fov_deg(neg_inf).is_none()
+    assert linear_fov_scale_for(neg_inf, true) == 1.0f32
+}
+
+test "smooth_camera_save_and_restore_both_prior_states" {
+    // Case 1: player starts with smoothCamera = false.
+    let st1: ZoomState = zoom_state_new()
+    let smooth1: bool = false
+
+    let o_idle: ZoomOutput = zoom_step(mut st1, ZoomInput {
+        keybind_down: false, screen_open: false, in_world: true,
+        is_first_person: true, current_smooth_camera: smooth1, base_fov_deg: 70.0f32,
+    })
+    assert !o_idle.zooming && !o_idle.started && !o_idle.stopped
+    assert o_idle.smooth_camera == .Unchanged
+    assert !o_idle.hide_hand && o_idle.projection_scale == 1.0f32
+
+    let o_start: ZoomOutput = zoom_step(mut st1, ZoomInput {
+        keybind_down: true, screen_open: false, in_world: true,
+        is_first_person: true, current_smooth_camera: smooth1, base_fov_deg: 70.0f32,
+    })
+    smooth1 = apply_smooth_camera_action(smooth1, o_start.smooth_camera)
+    assert o_start.zooming && o_start.started && !o_start.stopped
+    assert o_start.smooth_camera == .Enable && smooth1
+    assert o_start.hide_hand
+    assert st1.currently_zoomed && !st1.original_smooth_camera
+
+    // Holding does not re-emit Enable or overwrite original_smooth_camera.
+    let o_hold: ZoomOutput = zoom_step(mut st1, ZoomInput {
+        keybind_down: true, screen_open: false, in_world: true,
+        is_first_person: false, current_smooth_camera: smooth1, base_fov_deg: 70.0f32,
+    })
+    smooth1 = apply_smooth_camera_action(smooth1, o_hold.smooth_camera)
+    assert o_hold.zooming && !o_hold.started && !o_hold.stopped
+    assert o_hold.smooth_camera == .Unchanged && smooth1
+    // Third-person does not suppress first-person hand flag.
+    assert !o_hold.hide_hand
+    assert !st1.original_smooth_camera
+
+    // Release restores false.
+    let o_stop: ZoomOutput = zoom_step(mut st1, ZoomInput {
+        keybind_down: false, screen_open: false, in_world: true,
+        is_first_person: true, current_smooth_camera: smooth1, base_fov_deg: 70.0f32,
+    })
+    smooth1 = apply_smooth_camera_action(smooth1, o_stop.smooth_camera)
+    assert !o_stop.zooming && !o_stop.started && o_stop.stopped
+    assert o_stop.smooth_camera == .Disable && !smooth1
+    assert !o_stop.hide_hand && o_stop.projection_scale == 1.0f32
+
+    // Case 2: player already had smoothCamera = true; must stay true on release.
+    let st2: ZoomState = zoom_state_new()
+    let smooth2: bool = true
+    let s_on: ZoomOutput = zoom_step(mut st2, ZoomInput {
+        keybind_down: true, screen_open: false, in_world: true,
+        is_first_person: true, current_smooth_camera: smooth2, base_fov_deg: 90.0f32,
+    })
+    smooth2 = apply_smooth_camera_action(smooth2, s_on.smooth_camera)
+    assert s_on.started && s_on.smooth_camera == .Enable && smooth2
+    assert st2.original_smooth_camera
+
+    // Even if toggled off mid-zoom, upstream resetSmoothCamera restores original (true).
+    smooth2 = false
+    let s_off: ZoomOutput = zoom_step(mut st2, ZoomInput {
+        keybind_down: false, screen_open: false, in_world: true,
+        is_first_person: true, current_smooth_camera: smooth2, base_fov_deg: 90.0f32,
+    })
+    smooth2 = apply_smooth_camera_action(smooth2, s_off.smooth_camera)
+    assert s_off.stopped && s_off.smooth_camera == .Enable && smooth2
+}
+
+test "screen_open_disconnect_and_reset_suppress_and_restore_zoom" {
+    let st: ZoomState = zoom_state_new()
+    let smooth: bool = false
+
+    // Pressing C while a screen is open or outside a world never starts zoom.
+    let blocked_screen: ZoomOutput = zoom_step(mut st, ZoomInput {
+        keybind_down: true, screen_open: true, in_world: true,
+        is_first_person: true, current_smooth_camera: smooth, base_fov_deg: 70.0f32,
+    })
+    assert !blocked_screen.zooming && !blocked_screen.started && blocked_screen.smooth_camera == .Unchanged
+
+    let blocked_world: ZoomOutput = zoom_step(mut st, ZoomInput {
+        keybind_down: true, screen_open: false, in_world: false,
+        is_first_person: true, current_smooth_camera: smooth, base_fov_deg: 70.0f32,
+    })
+    assert !blocked_world.zooming && !blocked_world.started && blocked_world.smooth_camera == .Unchanged
+
+    // Opening chat/inventory/pause while holding C immediately ends zoom and restores smoothCamera.
+    let started: ZoomOutput = zoom_step(mut st, ZoomInput {
+        keybind_down: true, screen_open: false, in_world: true,
+        is_first_person: true, current_smooth_camera: smooth, base_fov_deg: 70.0f32,
+    })
+    smooth = apply_smooth_camera_action(smooth, started.smooth_camera)
+    assert started.zooming && smooth
+
+    let opened: ZoomOutput = zoom_step(mut st, ZoomInput {
+        keybind_down: true, screen_open: true, in_world: true,
+        is_first_person: true, current_smooth_camera: smooth, base_fov_deg: 70.0f32,
+    })
+    smooth = apply_smooth_camera_action(smooth, opened.smooth_camera)
+    assert !opened.zooming && opened.stopped && !smooth && !opened.hide_hand
+
+    // Reset while zoomed restores prior smoothCamera (both false and true), and is idempotent.
+    let r_idle: ZoomOutput = zoom_reset(mut st)
+    assert !r_idle.stopped && r_idle.smooth_camera == .Unchanged
+
+    smooth = true
+    let _: ZoomOutput = zoom_step(mut st, ZoomInput {
+        keybind_down: true, screen_open: false, in_world: true,
+        is_first_person: true, current_smooth_camera: smooth, base_fov_deg: 70.0f32,
+    })
+    let r_true: ZoomOutput = zoom_reset(mut st)
+    assert r_true.stopped && !r_true.zooming && r_true.smooth_camera == .Enable
+    assert !st.currently_zoomed && !st.original_smooth_camera
+
+    smooth = false
+    let _: ZoomOutput = zoom_step(mut st, ZoomInput {
+        keybind_down: true, screen_open: false, in_world: true,
+        is_first_person: true, current_smooth_camera: smooth, base_fov_deg: 70.0f32,
+    })
+    let r_false: ZoomOutput = zoom_reset(mut st)
+    assert r_false.stopped && !r_false.zooming && r_false.smooth_camera == .Disable
+    assert !st.currently_zoomed && !st.original_smooth_camera
+}
+
+test "property_randomized_zoom_sequences_preserve_smooth_camera_invariant" {
+    let rng: u64 = 0x6C6F_6769_6361_6C7Au64
+    let st: ZoomState = zoom_state_new()
+    let user_smooth: bool = false
+    let host_smooth: bool = false
+
+    let step: u64 = 0u64
+    while step < 2000u64 {
+        let r: u64 = xorshift64(mut rng)
+        // Occasionally toggle user's smoothCamera while NOT zoomed.
+        if !st.currently_zoomed && (r & 0x0Fu64) == 0u64 {
+            user_smooth = !user_smooth
+            host_smooth = user_smooth
+        }
+        // Occasionally simulate disconnect/shutdown reset.
+        if ((r >> 4u64) & 0x1Fu64) == 0u64 {
+            let ro: ZoomOutput = zoom_reset(mut st)
+            host_smooth = apply_smooth_camera_action(host_smooth, ro.smooth_camera)
+            assert !st.currently_zoomed
+            assert host_smooth == user_smooth
+            assert ro.projection_scale == 1.0f32
+            assert ro.linear_fov_scale == 1.0f32
+            assert !ro.hide_hand
+        } else {
+            let key_down: bool = ((r >> 9u64) & 1u64) != 0u64
+            let screen_open: bool = ((r >> 10u64) & 3u64) == 0u64
+            let in_world: bool = ((r >> 12u64) & 7u64) != 0u64
+            let first_person: bool = ((r >> 15u64) & 1u64) != 0u64
+            let base_fov: f32 = (30u64 + ((r >> 16u64) % 106u64)).to_f32()
+            let was_zoomed: bool = st.currently_zoomed
+
+            let out: ZoomOutput = zoom_step(mut st, ZoomInput {
+                keybind_down: key_down,
+                screen_open,
+                in_world,
+                is_first_person: first_person,
+                current_smooth_camera: host_smooth,
+                base_fov_deg: base_fov,
+            })
+            host_smooth = apply_smooth_camera_action(host_smooth, out.smooth_camera)
+
+            let expect_zoom: bool = key_down && !screen_open && in_world
+            assert out.zooming == expect_zoom
+            assert st.currently_zoomed == expect_zoom
+            assert out.started == (expect_zoom && !was_zoomed)
+            assert out.stopped == (!expect_zoom && was_zoomed)
+            assert !(out.started && out.stopped)
+            assert out.hide_hand == (expect_zoom && first_person)
+            if expect_zoom {
+                assert host_smooth
+                assert out.projection_scale == 1.0f32 / ZOOM_LEVEL
+                assert out.tangent_fov_scale == ZOOM_LEVEL
+                assert out.linear_fov_scale > 0.0f32 && out.linear_fov_scale < 1.0f32
+            } else {
+                assert host_smooth == user_smooth
+                assert out.projection_scale == 1.0f32
+                assert out.tangent_fov_scale == 1.0f32
+                assert out.linear_fov_scale == 1.0f32
+            }
+        }
+        step += 1u64
+    }
+}
+
+test "zero_alloc_budget_on_hot_paths" {
+    let st: ZoomState = zoom_state_new()
+    let inp: ZoomInput = ZoomInput {
+        keybind_down: true,
+        screen_open: false,
+        in_world: true,
+        is_first_person: true,
+        current_smooth_camera: false,
+        base_fov_deg: 70.0f32,
+    }
+    let o1: ZoomOutput = budget_zoom_step_probe(mut st, inp)
+    assert o1.zooming && o1.started
+    let o2: ZoomOutput = budget_zoom_reset_probe(mut st)
+    assert !o2.zooming && o2.stopped
+    let (p, t, l, h): (f32, f32, f32, bool) = budget_fov_math_probe(90.0f32)
+    assert p > 4.0f32 && t == 0.23f32 && l > 0.2f32 && l < 0.35f32 && h
+}
+
+test "simhost_lifecycle_apply_screen_suppression_and_shutdown_restore" {
+    let s: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move s)
+
+    provide { marrow.SimHost(s) } {
+        // Hooks before on_init are safe no-ops.
+        on_frame_begin()
+        on_client_tick()
+        assert sim_fov(s) == 1.0f32
+
+        on_init()
+        assert sim_fov(s) == 1.0f32
+
+        // On SDK 0.3.6, on_frame_begin stays neutral and does NOT react to raw key C (67).
+        marrow.sim_set_key(s, 67u32, true)
+        on_frame_begin()
+        assert sim_fov(s) == 1.0f32
+        marrow.sim_set_key(s, 67u32, false)
+
+        // Exercise apply_zoom_frame directly against SimHost Gpu + Ui.
+        let live: LiveState = live_state_new()
+        assert live.zoom_key_hash == content.id_hash("logical_zoom", "zoom")
+
+        let z_on: ZoomOutput = apply_zoom_frame(mut live, true, true, true, false, 70.0f32)
+        assert z_on.zooming && z_on.started && z_on.hide_hand && live.last_hide_hand
+        assert sim_fov(s) == linear_fov_scale_for(70.0f32, true)
+
+        // Opening a GUI screen while holding zoom clears FOV back to 1.0.
+        marrow.sim_set_gui_screen(s, true, 0u32)
+        let z_scr: ZoomOutput = apply_zoom_frame(mut live, true, true, true, true, 70.0f32)
+        assert !z_scr.zooming && z_scr.stopped && !live.last_hide_hand
+        assert z_scr.smooth_camera == .Disable
+        assert sim_fov(s) == 1.0f32
+
+        // Closing the screen resumes zoom at a custom 90 deg FOV.
+        marrow.sim_set_gui_screen(s, false, 0u32)
+        let z_90: ZoomOutput = apply_zoom_frame(mut live, true, true, true, false, 90.0f32)
+        assert z_90.zooming
+        assert sim_fov(s) == linear_fov_scale_for(90.0f32, true)
+        assert sim_fov(s) != linear_fov_scale_for(70.0f32, true)
+
+        // Releasing restores 1.0.
+        let z_off: ZoomOutput = apply_zoom_frame(mut live, false, true, true, true, 90.0f32)
+        assert !z_off.zooming && z_off.stopped
+        assert sim_fov(s) == 1.0f32
+
+        // Simulate active zoom in the leased LiveState, then verify on_client_tick screen-open and on_shutdown restore.
+        if marrow.state_try_claim<std.Box<LiveState>>() is .Ready { lease } {
+            let sl: [LiveState] = std.Box.view_of_mut<LiveState>(mut lease.value)
+            let _: ZoomOutput = apply_zoom_frame(mut sl[0u64], true, true, true, false, 70.0f32)
+            marrow.state_release<std.Box<LiveState>>(move lease)
+        } else {
+            assert false
+        }
+        assert sim_fov(s) < 1.0f32
+
+        marrow.sim_set_gui_screen(s, true, 0u32)
+        on_client_tick()
+        assert sim_fov(s) == 1.0f32
+        marrow.sim_set_gui_screen(s, false, 0u32)
+
+        if marrow.state_try_claim<std.Box<LiveState>>() is .Ready { lease } {
+            let sl: [LiveState] = std.Box.view_of_mut<LiveState>(mut lease.value)
+            let _: ZoomOutput = apply_zoom_frame(mut sl[0u64], true, true, true, false, 110.0f32)
+            marrow.state_release<std.Box<LiveState>>(move lease)
+        } else {
+            assert false
+        }
+        assert sim_fov(s) < 1.0f32
+
+        on_shutdown()
+        assert sim_fov(s) == 1.0f32
+
+        // Repeated shutdown is safe and state box was dropped.
+        on_shutdown()
+        assert sim_fov(s) == 1.0f32
+    }
+}

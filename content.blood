@@ -1,0 +1,54 @@
+namespace logicalzoom
+
+// Declarative MCNT content registration for Logical Zoom.
+//
+// Keeps the exact upstream Minecraft resource namespace `logical_zoom` and
+// `KeyMapping.Category` identifier `logicalzoom:logical_zoom` from upstream
+// `v0.0.37` (`LogicalZoom.java`).
+
+/// Marrow mod ID and Blood package name.
+pub const MOD_ID: str = "logicalzoom"
+
+/// Upstream Minecraft resource namespace under `assets/logical_zoom/`.
+pub const RESOURCE_NS: str = "logical_zoom"
+
+/// Keybind path segment inside `RESOURCE_NS` (`logical_zoom:zoom`).
+pub const KEYBIND_ZOOM_PATH: str = "zoom"
+
+/// Exact upstream `KeyMapping` translation key (`"Toggle Zoom"` in `en_us.json`).
+pub const KEYBIND_ZOOM_KEY: str = "key.logical_zoom.zoom"
+
+/// Exact upstream `KeyMapping.Category` identifier (`Identifier.fromNamespaceAndPath("logicalzoom", "logical_zoom")`).
+pub const KEYBIND_CATEGORY_ID: str = "logicalzoom:logical_zoom"
+
+/// Exact upstream `KeyMapping.Category` translation key (`"Logical Zoom"` in `en_us.json`).
+pub const KEYBIND_CATEGORY_KEY: str = "key.category.logicalzoom.logical_zoom"
+
+/// Default zoom key as a GLFW keycode (`GLFW_KEY_C = 67`), matching `KeybindDef.default_key`.
+/// Note: Minecraft `26.4.1` maps this to SDL3 scancode `InputConstants.KEY_C = 6` in the host adapter.
+pub const DEFAULT_ZOOM_KEY_GLFW: u16 = 67u16
+
+/// Returns the `MCNT` `id_hash` for `logical_zoom:zoom`.
+pub fn zoom_keybind_hash() -> u64 {
+    content.id_hash(RESOURCE_NS, KEYBIND_ZOOM_PATH)
+}
+
+/// Builds the declarative `KeybindDef` for `logical_zoom:zoom` (default `C`, no modifiers, in-game only).
+pub fn zoom_keybind_def() -> content.KeybindDef {
+    content.KeybindDef {
+        id_hash: 0u64,
+        name_off: 0u32,
+        name_len: 0u32,
+        category_off: 0u32,
+        category_len: 0u32,
+        default_key: DEFAULT_ZOOM_KEY_GLFW,
+        mod_mask: 0u16,
+        context: content.KEYCTX_INGAME,
+    }
+}
+
+/// Registers Logical Zoom's single `TBL_KEYBIND` entry (`logical_zoom:zoom`) into `pack`.
+/// Harvested automatically by `marrow fuse --compile`.
+pub fn register_content(mut pack: content.ContentPackBuilder) {
+    pack.add_keybind(RESOURCE_NS, KEYBIND_ZOOM_PATH, KEYBIND_CATEGORY_KEY, zoom_keybind_def())
+}
