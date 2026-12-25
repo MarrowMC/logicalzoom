@@ -1,0 +1,2274 @@
+{
+  "schema_version": 1,
+  "id": "01_zoom_parity_720p",
+  "title": "Logical Zoom Full Parity at FOV 70 (1280x720, guiScale 2)",
+  "description": "Verifies hold-C zoom (18.2976 deg), first-person hand hiding, smoothCamera false->true->false and true->true->true, dynamic Speed II and sprint FOV, F5 third-person, Chat/Inventory/Pause suppression, ScreenEffectRenderer fire overlay intact, and en_us.json localization.",
+  "mods": [
+    "logicalzoom"
+  ],
+  "mc_versions": [
+    "26.4.1"
+  ],
+  "strict_input": true,
+  "strict_logs": true,
+  "allow_log_patterns": [
+    "Failed to fetch user properties",
+    "Failed to fetch Realms feature flags",
+    "loader_get_json: Failed to open JSON file",
+    "MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=ErrorResponse[path=/player/attributes",
+    "MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=null]",
+    "Failed to enumerate Processes. Error code: 24",
+    "Command failed (result=0): /gamerule ",
+    "Command failed (result=0): /time set ",
+    "Command failed (result=0): /weather ",
+    "Command failed (result=0): /difficulty ",
+    "Command failed (result=0): /fill ",
+    "Command failed (result=0): /setblock ",
+    "Command failed (result=0): /tp ",
+    "Command failed (result=0): /kill ",
+    "Command failed (result=0): /clear ",
+    "Command failed (result=0): /gamemode ",
+    "Command failed (result=0): /give ",
+    "Command failed (result=0): /effect ",
+    "Command failed (result=0): /tellraw ",
+    "Command failed (result=0): /save-all",
+    "Command failed (result=0): fill "
+  ],
+  "seed": "0x6D6172726F77",
+  "seed_u64": 120265299357559,
+  "viewport": [
+    1280,
+    720
+  ],
+  "gui_scale": 2,
+  "env": {
+    "ALSOFT_DRIVERS": "null"
+  },
+  "options": {
+    "version": 5141,
+    "tutorialStep": "none",
+    "narrator": 0,
+    "soundCategory_master": 0,
+    "soundCategory_music": 0,
+    "guiScale": 2,
+    "overrideWidth": 1280,
+    "overrideHeight": 720,
+    "renderClouds": "false",
+    "graphicsMode": 1,
+    "bobView": false,
+    "fov": 70,
+    "gamma": 0.5,
+    "pauseOnLostFocus": false,
+    "key_key.smoothCamera": "key.keyboard.k"
+  },
+  "world": {
+    "name": "logicalzoom_parity_720p",
+    "preset": "superflat",
+    "mode": "creative",
+    "cheats": true,
+    "time": 6000,
+    "weather": "clear"
+  },
+  "preamble": [
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/gamerule send_command_feedback false"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/gamerule command_block_output false"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/gamerule show_advancement_messages false"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/gamerule advance_time false"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/gamerule advance_weather false"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/gamerule spawn_mobs false"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/gamerule fire_spread_radius_around_player 0"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/time set 6000"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/weather clear"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/difficulty peaceful"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/kill @e[type=!minecraft:player]"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 3
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -16,
+          62,
+          -6
+        ],
+        "max": [
+          16,
+          62,
+          34
+        ],
+        "id": "minecraft:dirt"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -16,
+          63,
+          -6
+        ],
+        "max": [
+          16,
+          63,
+          34
+        ],
+        "id": "minecraft:grass_block"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -16,
+          64,
+          -6
+        ],
+        "max": [
+          16,
+          74,
+          34
+        ],
+        "id": "minecraft:air"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 4
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -2,
+          63,
+          -2
+        ],
+        "max": [
+          2,
+          63,
+          25
+        ],
+        "id": "minecraft:stone_bricks"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          0,
+          63,
+          -1
+        ],
+        "max": [
+          0,
+          63,
+          24
+        ],
+        "id": "minecraft:chiseled_stone_bricks"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -7,
+          63,
+          24
+        ],
+        "max": [
+          7,
+          63,
+          29
+        ],
+        "id": "minecraft:polished_andesite"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -8,
+          64,
+          2
+        ],
+        "max": [
+          -8,
+          64,
+          24
+        ],
+        "id": "minecraft:oak_leaves[persistent=true]"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          8,
+          64,
+          2
+        ],
+        "max": [
+          8,
+          64,
+          24
+        ],
+        "id": "minecraft:oak_leaves[persistent=true]"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -6,
+          64,
+          27
+        ],
+        "max": [
+          6,
+          68,
+          27
+        ],
+        "id": "minecraft:stone_bricks"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -6,
+          64,
+          26
+        ],
+        "max": [
+          6,
+          64,
+          26
+        ],
+        "id": "minecraft:stone_bricks"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -6,
+          64,
+          26
+        ],
+        "max": [
+          -6,
+          68,
+          26
+        ],
+        "id": "minecraft:stripped_spruce_log"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -2,
+          64,
+          26
+        ],
+        "max": [
+          -2,
+          68,
+          26
+        ],
+        "id": "minecraft:stripped_spruce_log"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          2,
+          64,
+          26
+        ],
+        "max": [
+          2,
+          68,
+          26
+        ],
+        "id": "minecraft:stripped_spruce_log"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          6,
+          64,
+          26
+        ],
+        "max": [
+          6,
+          68,
+          26
+        ],
+        "id": "minecraft:stripped_spruce_log"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -7,
+          69,
+          25
+        ],
+        "max": [
+          7,
+          69,
+          28
+        ],
+        "id": "minecraft:spruce_planks"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -6,
+          70,
+          26
+        ],
+        "max": [
+          6,
+          70,
+          28
+        ],
+        "id": "minecraft:spruce_slab"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -1,
+          69,
+          25
+        ],
+        "max": [
+          1,
+          69,
+          25
+        ],
+        "id": "minecraft:chiseled_stone_bricks"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -1,
+          65,
+          26
+        ],
+        "max": [
+          1,
+          67,
+          26
+        ],
+        "id": "minecraft:white_concrete"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          3,
+          65,
+          26
+        ],
+        "max": [
+          5,
+          67,
+          26
+        ],
+        "id": "minecraft:light_blue_concrete"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -5,
+          65,
+          26
+        ],
+        "max": [
+          -3,
+          67,
+          26
+        ],
+        "id": "minecraft:red_concrete"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -10,
+          64,
+          27
+        ],
+        "max": [
+          -10,
+          67,
+          27
+        ],
+        "id": "minecraft:oak_log"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          -11,
+          67,
+          26
+        ],
+        "max": [
+          -9,
+          69,
+          28
+        ],
+        "id": "minecraft:oak_leaves[persistent=true]"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          10,
+          64,
+          27
+        ],
+        "max": [
+          10,
+          67,
+          27
+        ],
+        "id": "minecraft:oak_log"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "fill_blocks",
+        "min": [
+          9,
+          67,
+          26
+        ],
+        "max": [
+          11,
+          69,
+          28
+        ],
+        "id": "minecraft:oak_leaves[persistent=true]"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 6
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock -5 64 10 minecraft:oak_fence"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock -5 65 10 minecraft:oak_fence"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock -5 66 10 minecraft:lantern"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 5 64 10 minecraft:oak_fence"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 5 65 10 minecraft:oak_fence"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 5 66 10 minecraft:lantern"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock -5 64 18 minecraft:oak_fence"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock -5 65 18 minecraft:oak_fence"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock -5 66 18 minecraft:lantern"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 5 64 18 minecraft:oak_fence"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 5 65 18 minecraft:oak_fence"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 5 66 18 minecraft:lantern"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock -2 68 25 minecraft:lantern[hanging=true]"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 2 68 25 minecraft:lantern[hanging=true]"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock -6 68 25 minecraft:lantern[hanging=true]"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 6 68 25 minecraft:lantern[hanging=true]"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 0 68 26 minecraft:sea_lantern"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock -4 68 26 minecraft:sea_lantern"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 4 68 26 minecraft:sea_lantern"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 0 66 26 minecraft:target"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock -1 66 26 minecraft:gold_block"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 1 66 26 minecraft:gold_block"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 0 65 25 minecraft:birch_wall_sign[facing=north]{front_text:{color:\"black\",has_glowing_text:false,messages:[\"LOGICAL ZOOM\",\"ZOOM 0.23\",\"26 BLOCKS AWAY\",\"MC 26.4.1\"]}}"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 4 66 26 minecraft:target"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 4 65 25 minecraft:birch_wall_sign[facing=north]{front_text:{color:\"black\",has_glowing_text:false,messages:[\"LEFT BAY\",\"DIAMOND RANGE\",\"SMOOTH PAN\",\"HOLD C\"]}}"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock -4 66 26 minecraft:target"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock -4 65 25 minecraft:birch_wall_sign[facing=north]{front_text:{color:\"black\",has_glowing_text:false,messages:[\"RIGHT BAY\",\"RUBY RANGE\",\"HAND HIDDEN\",\"1ST PERSON\"]}}"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock -2 67 25 minecraft:red_wall_banner[facing=north]"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 2 67 25 minecraft:blue_wall_banner[facing=north]"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/clear @p"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/effect clear @p"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/give @p minecraft:diamond_sword 1"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/gamemode survival @p"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "teleport",
+        "pos": [
+          0.5,
+          64,
+          0.5
+        ],
+        "yaw": 0,
+        "pitch": -1.5,
+        "dim": 0
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 12
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 6
+      }
+    }
+  ],
+  "steps": [
+    {
+      "type": "wait_state",
+      "field": "client.ready",
+      "value": true,
+      "timeout_ms": 25000,
+      "poll_ms": 50
+    },
+    {
+      "type": "wait_state",
+      "field": "client.screen_class",
+      "value": null,
+      "timeout_ms": 5000,
+      "poll_ms": 50
+    },
+    {
+      "type": "state_eq",
+      "field": "client.fov_option",
+      "value": 70
+    },
+    {
+      "type": "state_near",
+      "field": "client.camera_fov_deg",
+      "expected": 70,
+      "epsilon": 0.1
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 1,
+      "epsilon": 0.0001
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": false
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": false
+    },
+    {
+      "type": "state_eq",
+      "field": "client.camera_type",
+      "value": "FIRST_PERSON"
+    },
+    {
+      "method": "GET",
+      "path": "/screenshot?stage=final",
+      "expect_status": 200,
+      "expect_content_type": "image/png",
+      "save": "01_unzoomed_fov70_720p.png",
+      "phase": "baseline"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "down"
+      },
+      "phase": "zoom_in"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 4
+      },
+      "phase": "zoom_in"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 6
+      },
+      "phase": "zoom_in"
+    },
+    {
+      "type": "state_near",
+      "field": "client.camera_fov_deg",
+      "expected": 70,
+      "epsilon": 0.1
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 0.261394,
+      "epsilon": 0.0005
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": true
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": true
+    },
+    {
+      "type": "state_eq",
+      "field": "client.camera_type",
+      "value": "FIRST_PERSON"
+    },
+    {
+      "method": "GET",
+      "path": "/screenshot?stage=final",
+      "expect_status": 200,
+      "expect_content_type": "image/png",
+      "save": "02_zoomed_fov70_720p.png",
+      "phase": "zoom_in"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "up"
+      },
+      "phase": "zoom_out"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 4
+      },
+      "phase": "zoom_out"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 6
+      },
+      "phase": "zoom_out"
+    },
+    {
+      "type": "state_near",
+      "field": "client.camera_fov_deg",
+      "expected": 70,
+      "epsilon": 0.1
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 1,
+      "epsilon": 0.0001
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": false
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": false
+    },
+    {
+      "method": "GET",
+      "path": "/screenshot?stage=final",
+      "expect_status": 200,
+      "expect_content_type": "image/png",
+      "save": "03_restored_fov70_720p.png",
+      "phase": "zoom_out"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/effect give @p minecraft:speed 30 1 true"
+      },
+      "phase": "speed_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 25
+      },
+      "phase": "speed_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 4
+      },
+      "phase": "speed_fov"
+    },
+    {
+      "type": "state_near",
+      "field": "client.camera_fov_deg",
+      "expected": 84,
+      "epsilon": 0.3
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "down"
+      },
+      "phase": "speed_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 4
+      },
+      "phase": "speed_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 6
+      },
+      "phase": "speed_fov"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 0.278575,
+      "epsilon": 0.001
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": true
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": true
+    },
+    {
+      "method": "GET",
+      "path": "/screenshot?stage=final",
+      "expect_status": 200,
+      "expect_content_type": "image/png",
+      "save": "04_zoomed_speed2_720p.png",
+      "phase": "speed_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "up"
+      },
+      "phase": "speed_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/effect clear @p"
+      },
+      "phase": "speed_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 25
+      },
+      "phase": "speed_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 4
+      },
+      "phase": "speed_fov"
+    },
+    {
+      "type": "state_near",
+      "field": "client.camera_fov_deg",
+      "expected": 70,
+      "epsilon": 0.3
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 1,
+      "epsilon": 0.0001
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": false
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "ctrl",
+        "action": "down"
+      },
+      "phase": "sprint_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "w",
+        "action": "down"
+      },
+      "phase": "sprint_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 16
+      },
+      "phase": "sprint_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "down"
+      },
+      "phase": "sprint_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 6
+      },
+      "phase": "sprint_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 4
+      },
+      "phase": "sprint_fov"
+    },
+    {
+      "type": "state_near",
+      "field": "client.camera_fov_deg",
+      "expected": 80.5,
+      "epsilon": 0.5
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 0.273743,
+      "epsilon": 0.0015
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": true
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": true
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "up"
+      },
+      "phase": "sprint_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "w",
+        "action": "up"
+      },
+      "phase": "sprint_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "ctrl",
+        "action": "up"
+      },
+      "phase": "sprint_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "teleport",
+        "pos": [
+          0.5,
+          64,
+          0.5
+        ],
+        "yaw": 0,
+        "pitch": -1.5,
+        "dim": 0
+      },
+      "phase": "sprint_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 20
+      },
+      "phase": "sprint_fov"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 4
+      },
+      "phase": "sprint_fov"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 1,
+      "epsilon": 0.0001
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": false
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "down"
+      },
+      "phase": "third_person"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 3
+      },
+      "phase": "third_person"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "f5",
+        "action": "tap"
+      },
+      "phase": "third_person"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 4
+      },
+      "phase": "third_person"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 6
+      },
+      "phase": "third_person"
+    },
+    {
+      "type": "state_eq",
+      "field": "client.camera_type",
+      "value": "THIRD_PERSON_BACK"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 0.261394,
+      "epsilon": 0.0005
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": true
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": false
+    },
+    {
+      "method": "GET",
+      "path": "/screenshot?stage=final",
+      "expect_status": 200,
+      "expect_content_type": "image/png",
+      "save": "05_zoomed_third_person_back_720p.png",
+      "phase": "third_person"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "f5",
+        "action": "tap"
+      },
+      "phase": "third_person"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 4
+      },
+      "phase": "third_person"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 4
+      },
+      "phase": "third_person"
+    },
+    {
+      "type": "state_eq",
+      "field": "client.camera_type",
+      "value": "THIRD_PERSON_FRONT"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 0.261394,
+      "epsilon": 0.0005
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": false
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "f5",
+        "action": "tap"
+      },
+      "phase": "third_person"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 4
+      },
+      "phase": "third_person"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 4
+      },
+      "phase": "third_person"
+    },
+    {
+      "type": "state_eq",
+      "field": "client.camera_type",
+      "value": "FIRST_PERSON"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 0.261394,
+      "epsilon": 0.0005
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": true
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "up"
+      },
+      "phase": "third_person"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 3
+      },
+      "phase": "third_person"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 4
+      },
+      "phase": "third_person"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 1,
+      "epsilon": 0.0001
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": false
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "down"
+      },
+      "phase": "chat_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 3
+      },
+      "phase": "chat_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 4
+      },
+      "phase": "chat_suppress"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 0.261394,
+      "epsilon": 0.0005
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "t",
+        "action": "tap"
+      },
+      "phase": "chat_suppress"
+    },
+    {
+      "type": "wait_state",
+      "field": "client.screen_class",
+      "value": "net.minecraft.client.gui.screens.ChatScreen",
+      "timeout_ms": 8000,
+      "poll_ms": 50
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 8
+      },
+      "phase": "chat_suppress"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 1,
+      "epsilon": 0.0001
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": false
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": false
+    },
+    {
+      "method": "GET",
+      "path": "/screenshot?stage=final",
+      "expect_status": 200,
+      "expect_content_type": "image/png",
+      "save": "06_chat_suppresses_zoom_720p.png",
+      "phase": "chat_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "up"
+      },
+      "phase": "chat_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "down"
+      },
+      "phase": "chat_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 6
+      },
+      "phase": "chat_suppress"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 1,
+      "epsilon": 0.0001
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": false
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "up"
+      },
+      "phase": "chat_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "Escape",
+        "action": "tap"
+      },
+      "phase": "chat_suppress"
+    },
+    {
+      "type": "wait_state",
+      "field": "client.screen_class",
+      "value": null,
+      "timeout_ms": 8000,
+      "poll_ms": 50
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 3
+      },
+      "phase": "chat_suppress"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 1,
+      "epsilon": 0.0001
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "down"
+      },
+      "phase": "inv_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 3
+      },
+      "phase": "inv_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 4
+      },
+      "phase": "inv_suppress"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 0.261394,
+      "epsilon": 0.0005
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "e",
+        "action": "tap"
+      },
+      "phase": "inv_suppress"
+    },
+    {
+      "type": "wait_state",
+      "field": "client.screen_class",
+      "value": "net.minecraft.client.gui.screens.inventory.InventoryScreen",
+      "timeout_ms": 8000,
+      "poll_ms": 50
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 8
+      },
+      "phase": "inv_suppress"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 1,
+      "epsilon": 0.0001
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": false
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": false
+    },
+    {
+      "method": "GET",
+      "path": "/screenshot?stage=final",
+      "expect_status": 200,
+      "expect_content_type": "image/png",
+      "save": "07_inventory_suppresses_zoom_720p.png",
+      "phase": "inv_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "up"
+      },
+      "phase": "inv_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "Escape",
+        "action": "tap"
+      },
+      "phase": "inv_suppress"
+    },
+    {
+      "type": "wait_state",
+      "field": "client.screen_class",
+      "value": null,
+      "timeout_ms": 8000,
+      "poll_ms": 50
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 3
+      },
+      "phase": "inv_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "down"
+      },
+      "phase": "pause_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 3
+      },
+      "phase": "pause_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 4
+      },
+      "phase": "pause_suppress"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 0.261394,
+      "epsilon": 0.0005
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "Escape",
+        "action": "tap"
+      },
+      "phase": "pause_suppress"
+    },
+    {
+      "type": "wait_state",
+      "field": "client.screen_class",
+      "value": "net.minecraft.client.gui.screens.PauseScreen",
+      "timeout_ms": 8000,
+      "poll_ms": 50
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 10
+      },
+      "phase": "pause_suppress"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 1,
+      "epsilon": 0.0001
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": false
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": false
+    },
+    {
+      "method": "GET",
+      "path": "/screenshot?stage=final",
+      "expect_status": 200,
+      "expect_content_type": "image/png",
+      "save": "08_pause_suppresses_zoom_720p.png",
+      "phase": "pause_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "up"
+      },
+      "phase": "pause_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "Escape",
+        "action": "tap"
+      },
+      "phase": "pause_suppress"
+    },
+    {
+      "type": "wait_state",
+      "field": "client.screen_class",
+      "value": null,
+      "timeout_ms": 8000,
+      "poll_ms": 50
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 3
+      },
+      "phase": "pause_suppress"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "k",
+        "action": "tap"
+      },
+      "phase": "smooth_preserve"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 4
+      },
+      "phase": "smooth_preserve"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 4
+      },
+      "phase": "smooth_preserve"
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": true
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "down"
+      },
+      "phase": "smooth_preserve"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 4
+      },
+      "phase": "smooth_preserve"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 4
+      },
+      "phase": "smooth_preserve"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 0.261394,
+      "epsilon": 0.0005
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": true
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": true
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "up"
+      },
+      "phase": "smooth_preserve"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 4
+      },
+      "phase": "smooth_preserve"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 4
+      },
+      "phase": "smooth_preserve"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 1,
+      "epsilon": 0.0001
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": true
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": false
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "k",
+        "action": "tap"
+      },
+      "phase": "smooth_preserve"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 4
+      },
+      "phase": "smooth_preserve"
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": false
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/effect give @p minecraft:regeneration 30 4 true"
+      },
+      "phase": "screen_effect"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 0 64 0 minecraft:lava"
+      },
+      "phase": "screen_effect"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 3
+      },
+      "phase": "screen_effect"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 0 64 0 minecraft:air"
+      },
+      "phase": "screen_effect"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "down"
+      },
+      "phase": "screen_effect"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 3
+      },
+      "phase": "screen_effect"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 5
+      },
+      "phase": "screen_effect"
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": true
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 0.261394,
+      "epsilon": 0.0005
+    },
+    {
+      "method": "GET",
+      "path": "/screenshot?stage=final",
+      "expect_status": 200,
+      "expect_content_type": "image/png",
+      "save": "09_zoomed_fire_overlay_720p.png",
+      "phase": "screen_effect"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "key": "c",
+        "action": "up"
+      },
+      "phase": "screen_effect"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 0 64 0 minecraft:water"
+      },
+      "phase": "screen_effect"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 2
+      },
+      "phase": "screen_effect"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 0 64 0 minecraft:air"
+      },
+      "phase": "screen_effect"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/effect clear @p"
+      },
+      "phase": "screen_effect"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 4
+      },
+      "phase": "screen_effect"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/tellraw @p [\"LZ_LANG: \",{\"translate\":\"key.category.logicalzoom.logical_zoom\"},\" / \",{\"translate\":\"key.logical_zoom.zoom\"}]"
+      },
+      "phase": "lang"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 4
+      },
+      "phase": "lang"
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "frames": 4
+      },
+      "phase": "lang"
+    },
+    {
+      "type": "state_near",
+      "field": "client.fov_scale",
+      "expected": 1,
+      "epsilon": 0.0001
+    },
+    {
+      "type": "state_eq",
+      "field": "client.smooth_camera",
+      "value": false
+    },
+    {
+      "type": "state_eq",
+      "field": "client.hand_hidden",
+      "value": false
+    }
+  ],
+  "assertions": [
+    {
+      "type": "state_eq",
+      "field": "trap_count",
+      "value": 0
+    },
+    {
+      "type": "state_eq",
+      "field": "quarantined_count",
+      "value": 0
+    }
+  ]
+}

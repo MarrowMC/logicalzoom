@@ -3,25 +3,26 @@ namespace logicalzoom
 // Unofficial Marrow port of LogicalGeekBoy/logical_zoom (MIT, v0.0.37) for
 // standalone vanilla Minecraft 26.4.1.
 //
-// Client-only mod entrypoint. Live state is boxed behind `std.Box<LiveState>`
-// inside `marrow.StateLease` so hook stack frames stay tiny on the 1 MiB
-// Windows JVM render thread.
+// Client-only mod entrypoint requiring only `.Render` and `.Input`.
+// Live state is boxed behind `std.Box<LiveState>` inside `marrow.StateLease`
+// so hook stack frames stay tiny on the 1 MiB Windows JVM render thread.
 //
-// Note on live host wiring (Marrow SDK 0.3.6):
-// The declarative `TBL_KEYBIND` (`content.blood`), exact upstream zoom state
-// machine and projection math (`zoom.blood`), and `assets/logical_zoom/`
-// resources (`en_us.json`, `icon.png`, `logo.png`) are complete. Live zoom
-// activation in `on_frame_begin` intentionally stays inactive on SDK 0.3.6
-// until Marrow core lands `GAP-LZ-01..GAP-LZ-04` (see `PARITY.md`):
-// - `GAP-LZ-01`: wire `Gpu.set_fov` into `mc264` world projection (with
-//   unscaled `Camera.getFov()` read and reset on quarantine/unload/disconnect).
-// - `GAP-LZ-02`: register `TBL_KEYBIND` in `Options.keyMappings` (GLFW -> SDL3)
-//   and expose `Input.keybind_down(id_hash)`.
-// - `GAP-LZ-03`: expose `Options.smoothCamera` read and safe override/restore.
-// - `GAP-LZ-04`: expose first-person hand hiding (`GameRenderer.renderItemInHand`)
-//   and `Options.getCameraType()`.
-// No hardcoded `C` keycode, hardcoded `70` base FOV, or partial zoom skipping
-// `smoothCamera` or hand hiding is used.
+// Live host flow (Marrow v0.3.7+):
+// - `content.blood` registers `logical_zoom:zoom` (`key.logical_zoom.zoom`,
+//   default `C`, `KEYCTX_INGAME`, category `key.category.logicalzoom.logical_zoom`)
+//   in `MCNT` `TBL_KEYBIND`. The host appends it to `Options.keyMappings` before
+//   `Options.load()` and maps GLFW `67` to SDL3 `InputConstants.KEY_C` (`6`).
+// - `on_frame_begin` queries `Input.keybind_down(zoom_key_hash)` (already gated
+//   on `KEYCTX_INGAME`, so `false` whenever any vanilla screen or `MarrowScreen`
+//   is open or `mc.level == null`) and `Gpu.camera_state()`.
+// - `apply_zoom_frame` computes the exact `v0.0.37` projection-equivalent
+//   linear FOV multiplier for `cam.fov_deg` and updates `Gpu.set_fov`,
+//   `Gpu.set_smooth_camera_override` (`FORCE_ON` / `INHERIT`, preserving the
+//   player's prior `Options.smoothCamera` state), and `Gpu.set_hand_hidden`
+//   (first-person only; `ScreenEffectRenderer` and `hudFov` stay untouched).
+// - `on_client_tick` and `on_shutdown` release all overrides cleanly; the host
+//   also auto-clears per-slot overrides on disconnect, world change, reload,
+//   disable, unload, and quarantine.
 
 /// Boxed, session-only runtime state anchored in `marrow.StateLease<std.Box<LiveState>>`.
 pub struct LiveState {
@@ -29,7 +30,9 @@ pub struct LiveState {
     pub zoom: ZoomState
     /// Last multiplicative FOV scale sent to `marrow.Gpu.set_fov`.
     pub last_fov_scale: f32
-    /// `true` when the last applied frame requested hiding first-person hands.
+    /// Last `marrow.SMOOTH_CAMERA_*` mode accepted by `marrow.Gpu.set_smooth_camera_override`.
+    pub last_smooth_mode: u8
+    /// Last first-person hand-hidden flag accepted by `marrow.Gpu.set_hand_hidden`.
     pub last_hide_hand: bool
     /// Cached `MCNT` `id_hash` for `logical_zoom:zoom`.
     pub zoom_key_hash: u64
@@ -40,6 +43,7 @@ pub fn live_state_new() -> LiveState {
     LiveState {
         zoom: zoom_state_new(),
         last_fov_scale: NEUTRAL_SCALE,
+        last_smooth_mode: marrow.SMOOTH_CAMERA_INHERIT,
         last_hide_hand: false,
         zoom_key_hash: zoom_keybind_hash(),
     }
@@ -49,43 +53,61 @@ priv fn claim_live_state() -> Option<marrow.StateLease<std.Box<LiveState>>> need
     marrow.state_claim<std.Box<LiveState>>(|| std.Box.new<LiveState>(live_state_new()))
 }
 
-/// Steps `live.zoom` against the live `Ui.gui_screen_open()` flag and the given
-/// host inputs, forwarding the resulting linear FOV scale to `marrow.Gpu.set_fov`.
+/// Steps `live.zoom` against `keybind_down`, `screen_open`, and `cam`, then
+/// forwards FOV scale, smooth-camera override, and first-person hand hiding
+/// to `marrow.Gpu`.
 ///
-/// Matches `RenderFrameSync.computeEffectiveFovDeg`'s linear multiplier contract
-/// and fails closed to `1.0` when `base_fov_deg` is invalid or unavailable.
-/// Emits `Gpu.set_fov` on every active zoomed frame and once on return to `1.0`.
+/// Emits `Gpu.set_fov` on every active zoomed frame (self-healing across host
+/// level-change resets and tracking dynamic sprint/speed/spyglass/fluid FOV)
+/// and once on return to `1.0`. Keeps `set_smooth_camera_override` and
+/// `set_hand_hidden` self-healing while zooming (the runtime deduplicates
+/// unchanged packets) and silent while idle. Performs zero heap allocations.
 @budget(max_heap_allocs: 0)
 pub fn apply_zoom_frame(
     mut live: LiveState,
     keybind_down: bool,
-    in_world: bool,
-    is_first_person: bool,
-    current_smooth_camera: bool,
-    base_fov_deg: f32,
-) -> ZoomOutput needs { marrow.Gpu, marrow.Ui } {
-    let screen_open: bool = marrow.Ui.gui_screen_open()
+    screen_open: bool,
+    cam: marrow.CameraState,
+) -> ZoomOutput needs { marrow.Gpu } {
+    let in_world: bool = camera_is_active_world(cam)
+    let is_first_person: bool = cam.camera_type == marrow.CAMERA_TYPE_FIRST_PERSON
+    let cur_smooth: bool = (cam.flags & marrow.CAMERA_FLAG_SMOOTH) != 0u8
     let input: ZoomInput = ZoomInput {
         keybind_down,
         screen_open,
         in_world,
         is_first_person,
-        current_smooth_camera,
-        base_fov_deg,
+        current_smooth_camera: cur_smooth,
+        base_fov_deg: cam.fov_deg,
     }
     let out: ZoomOutput = zoom_step(mut live.zoom, input)
-    let target: f32 = out.linear_fov_scale
+
+    let target_fov: f32 = out.linear_fov_scale
     let was_non_neutral: bool = live.last_fov_scale.to_bits() != NEUTRAL_SCALE.to_bits()
-    let is_non_neutral: bool = target.to_bits() != NEUTRAL_SCALE.to_bits()
+    let is_non_neutral: bool = target_fov.to_bits() != NEUTRAL_SCALE.to_bits()
     if is_non_neutral || was_non_neutral {
-        marrow.Gpu.set_fov(target)
-        live.last_fov_scale = target
+        marrow.Gpu.set_fov(target_fov)
+        live.last_fov_scale = target_fov
     }
-    live.last_hide_hand = out.hide_hand
+
+    let target_smooth: u8 = out.smooth_camera_mode
+    if live.last_smooth_mode != target_smooth || (out.zooming && !cur_smooth) {
+        if marrow.Gpu.set_smooth_camera_override(target_smooth) {
+            live.last_smooth_mode = target_smooth
+        }
+    }
+
+    if out.hide_hand || live.last_hide_hand {
+        if marrow.Gpu.set_hand_hidden(out.hide_hand) {
+            live.last_hide_hand = out.hide_hand
+        }
+    }
+
     out
 }
 
-/// Resets `live` to neutral and clears any active `marrow.Gpu.set_fov` override.
+/// Resets `live` to neutral and clears any active FOV, smooth-camera, and
+/// first-person hand-hiding overrides on `marrow.Gpu`.
 @budget(max_heap_allocs: 0)
 pub fn reset_zoom_frame(mut live: LiveState) -> ZoomOutput needs { marrow.Gpu } {
     let out: ZoomOutput = zoom_reset(mut live.zoom)
@@ -93,11 +115,20 @@ pub fn reset_zoom_frame(mut live: LiveState) -> ZoomOutput needs { marrow.Gpu } 
         marrow.Gpu.set_fov(NEUTRAL_SCALE)
         live.last_fov_scale = NEUTRAL_SCALE
     }
-    live.last_hide_hand = false
+    if live.last_smooth_mode != marrow.SMOOTH_CAMERA_INHERIT || out.stopped {
+        if marrow.Gpu.set_smooth_camera_override(marrow.SMOOTH_CAMERA_INHERIT) {
+            live.last_smooth_mode = marrow.SMOOTH_CAMERA_INHERIT
+        }
+    }
+    if live.last_hide_hand || out.stopped {
+        if marrow.Gpu.set_hand_hidden(false) {
+            live.last_hide_hand = false
+        }
+    }
     out
 }
 
-/// Initializes Logical Zoom's boxed session-only state and ensures neutral FOV.
+/// Initializes Logical Zoom's boxed session-only state and caches the zoom keybind hash.
 pub fn on_init() needs { marrow.Core, marrow.Gpu } {
     let .Some(lease) = claim_live_state() else {
         return
@@ -106,12 +137,13 @@ pub fn on_init() needs { marrow.Core, marrow.Gpu } {
     let sl: [LiveState] = std.Box.view_of_mut<LiveState>(mut lease.value)
     sl[0u64].zoom = zoom_state_new()
     sl[0u64].last_fov_scale = NEUTRAL_SCALE
+    sl[0u64].last_smooth_mode = marrow.SMOOTH_CAMERA_INHERIT
     sl[0u64].last_hide_hand = false
     sl[0u64].zoom_key_hash = zoom_keybind_hash()
-    marrow.Core.log(.Info, "Initialized (awaiting core GAP-LZ-01..04 for live zoom wiring).")
+    marrow.Core.log(.Info, "Initialized Logical Zoom (key.logical_zoom.zoom, zoomLevel=0.23).")
 }
 
-/// Restores neutral FOV, clears session-only zoom state, and drops the state box.
+/// Restores neutral FOV, smooth camera, and hand visibility, then drops the state box.
 pub fn on_shutdown() needs { marrow.Core, marrow.Gpu } {
     match marrow.state_try_claim<std.Box<LiveState>>() {
         .Ready { lease } => {
@@ -125,28 +157,40 @@ pub fn on_shutdown() needs { marrow.Core, marrow.Gpu } {
     marrow.state_drop<std.Box<LiveState>>()
 }
 
-/// Clears any active zoom if a GUI screen is open during a client tick.
-pub fn on_client_tick() needs { marrow.Core, marrow.Gpu, marrow.Ui } {
+/// Releases active zoom on the client tick if the keybind went up (including
+/// when a GUI screen opened) or the client left the active world.
+@budget(max_heap_allocs: 0)
+pub fn on_client_tick() needs { marrow.Core, marrow.Gpu, marrow.Input } {
     let .Ready { lease } = marrow.state_try_claim<std.Box<LiveState>>() else {
         return
     }
     defer marrow.state_release<std.Box<LiveState>>(move lease)
     let sl: [LiveState] = std.Box.view_of_mut<LiveState>(mut lease.value)
-    if sl[0u64].zoom.currently_zoomed && marrow.Ui.gui_screen_open() {
+    let active: bool = sl[0u64].zoom.currently_zoomed
+        || sl[0u64].last_fov_scale.to_bits() != NEUTRAL_SCALE.to_bits()
+        || sl[0u64].last_smooth_mode != marrow.SMOOTH_CAMERA_INHERIT
+        || sl[0u64].last_hide_hand
+    if !active {
+        return
+    }
+    let key_down: bool = marrow.Input.keybind_down(sl[0u64].zoom_key_hash)
+    let cam: marrow.CameraState = marrow.Gpu.camera_state()
+    if !key_down || !camera_is_active_world(cam) {
         let _: ZoomOutput = reset_zoom_frame(mut sl[0u64])
     }
 }
 
-/// Evaluates Logical Zoom at the start of each rendered frame.
-///
-/// Stays neutral on SDK 0.3.6 until `Input.keybind_down`, live `Gpu.set_fov`
-/// wiring + unscaled FOV read, `Options.smoothCamera` override, and
-/// first-person hand hiding land in Marrow core (`GAP-LZ-01..GAP-LZ-04`).
-pub fn on_frame_begin() needs { marrow.Core, marrow.Gpu, marrow.Ui } {
+/// Evaluates Logical Zoom at the start of each rendered frame (before `GameRenderer.renderLevel`).
+@budget(max_heap_allocs: 0)
+pub fn on_frame_begin() needs { marrow.Core, marrow.Gpu, marrow.Input } {
     let .Ready { lease } = marrow.state_try_claim<std.Box<LiveState>>() else {
         return
     }
     defer marrow.state_release<std.Box<LiveState>>(move lease)
     let sl: [LiveState] = std.Box.view_of_mut<LiveState>(mut lease.value)
-    let _: ZoomOutput = apply_zoom_frame(mut sl[0u64], false, false, true, false, 0.0f32)
+    let key_down: bool = marrow.Input.keybind_down(sl[0u64].zoom_key_hash)
+    let cam: marrow.CameraState = marrow.Gpu.camera_state()
+    // `logical_zoom:zoom` uses `KEYCTX_INGAME`, so `Input.keybind_down` is
+    // already `false` whenever any vanilla screen or `MarrowScreen` is open.
+    let _: ZoomOutput = apply_zoom_frame(mut sl[0u64], key_down, false, cam)
 }
