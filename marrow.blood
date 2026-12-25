@@ -5,7 +5,7 @@ Mod {
     name: "Logical Zoom (Unofficial Marrow Port)"
     version: "0.0.1"
     side: .Client
-    sdk: "^0.3.6"
+    sdk: "^0.3.7"
     mc: ["26.4.1"]
     license: "MIT"
     authors: ["MarrowMC (unofficial port; original by LogicalGeekBoy and contributors)"]
