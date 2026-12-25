@@ -13,8 +13,7 @@ the upstream contributors, or Mojang Studios.
 ## Requirements
 
 - **Minecraft:** Java Edition `26.4.1` (standalone vanilla, no other mod loader)
-- **Marrow:** `v0.3.8+` (post-`v0.3.7` runtime including `MarrowMC/marrow#611`,
-  `SDK_SCHEMA_HASH = 0x0B4908A82CFC5FD9`)
+- **Marrow:** `v0.3.8+` (verified on `v0.3.9`)
 - **Side:** Client-only (`caps: [.Render, .Input]`)
 
 ## Features (100% Upstream `v0.0.37` Parity)
