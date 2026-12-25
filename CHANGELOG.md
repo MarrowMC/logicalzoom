@@ -2,6 +2,21 @@
 
 All notable changes to this unofficial Marrow port of Logical Zoom are recorded here.
 
+## 2026-12-26 v0.0.2
+
+### Highlights
+
+- **Mod Menu Metadata and Icon**: Logical Zoom now displays its upstream icon, description, author and contributor credits, and project links (GitHub, Upstream, Modrinth, and CurseForge) inside Mod Menu. ([#2](https://github.com/MarrowMC/logicalzoom/pull/2))
+
+### Controls & Assets
+
+#### Improvements
+
+- Added `MCAT` manifest metadata in `marrow.blood` (`description`, `icon: "assets/logical_zoom/icon.png"`, `repo`, `homepage`, `issues`, `authors`, `contributors`, `links`, `namespaces: ["logical_zoom"]`, and `has_config_screen: false`, since the zoom key is rebound in vanilla Options -> Controls -> Key Binds). ([#2](https://github.com/MarrowMC/logicalzoom/pull/2))
+- Bumped `sdk` to `^0.3.8` for Marrow `v0.3.8` / `v0.3.9` compatibility while keeping minimal client-only capabilities (`caps: [.Render, .Input]`). ([#2](https://github.com/MarrowMC/logicalzoom/pull/2))
+
+**Full Changelog**: https://github.com/MarrowMC/logicalzoom/compare/v0.0.1...v0.0.2
+
 ## 2026-12-25 v0.0.1
 
 ### Highlights
