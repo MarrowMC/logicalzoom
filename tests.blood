@@ -38,6 +38,53 @@ priv fn sim_fov(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> f32 {
     })
 }
 
+priv fn sim_smooth_mode(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> u8 {
+    std.sync.Shared.with_mutex<marrow.SimState, u8>(s, |mut st: marrow.SimState| -> u8 {
+        st.smooth_camera_override
+    })
+}
+
+priv fn sim_hand_hidden(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> bool {
+    std.sync.Shared.with_mutex<marrow.SimState, bool>(s, |mut st: marrow.SimState| -> bool {
+        st.hand_hidden
+    })
+}
+
+priv fn sim_effective_smooth(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> bool {
+    std.sync.Shared.with_mutex<marrow.SimState, bool>(s, |mut st: marrow.SimState| -> bool {
+        let snap: marrow.CameraState = marrow.sim_camera_state_snapshot(st)
+        (snap.flags & marrow.CAMERA_FLAG_SMOOTH) != 0u8
+    })
+}
+
+priv fn sim_set_zoom_keybind(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, down: bool) {
+    let h: u64 = zoom_keybind_hash()
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+        marrow.sim_set_keybind(mut st, h, down)
+    })
+}
+
+priv fn sim_set_cam(
+    s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>,
+    fov_deg: f32,
+    option_fov_deg: f32,
+    camera_type: u8,
+    flags: u8,
+    user_smooth: bool,
+) {
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+        st.camera_state = marrow.CameraState {
+            fov_deg,
+            option_fov_deg,
+            hud_fov_deg: 70.0f32,
+            camera_type,
+            flags,
+            pad: 0u16,
+        }
+        st.user_smooth_camera = user_smooth
+    })
+}
+
 @budget(max_heap_allocs: 0)
 priv fn budget_zoom_step_probe(mut st: ZoomState, input: ZoomInput) -> ZoomOutput {
     zoom_step(mut st, input)
@@ -49,12 +96,19 @@ priv fn budget_zoom_reset_probe(mut st: ZoomState) -> ZoomOutput {
 }
 
 @budget(max_heap_allocs: 0)
-priv fn budget_fov_math_probe(base_fov: f32) -> (f32, f32, f32, bool) {
+priv fn budget_fov_math_probe(base_fov: f32) -> (f32, f32, f32, bool, u8) {
     let p: f32 = projection_scale(true)
     let t: f32 = tangent_fov_scale(true)
     let l: f32 = linear_fov_scale_for(base_fov, true)
     let h: bool = should_hide_first_person_hand(true, true)
-    (p, t, l, h)
+    let m: u8 = smooth_camera_override_mode(true)
+    (p, t, l, h, m)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn budget_frame_and_tick_probe() needs { marrow.Core, marrow.Gpu, marrow.Input } {
+    on_frame_begin()
+    on_client_tick()
 }
 
 test "content_pack_registers_exact_upstream_keybind" {
@@ -108,7 +162,8 @@ test "projection_and_fov_math_matches_upstream_matrix_scale" {
     assert tangent_fov_scale(true) == 0.23f32
 
     // Verify exact perspective-matrix equivalence P'[1][1] = (1/0.23) * P[1][1]
-    // across every integer degree in 1..=179, including 30, 70, 90, 110, 135.
+    // across every integer degree in 1..=179, and agreement with SDK helper
+    // `marrow.fov_scale_for_tangent` wherever the zoomed FOV stays >= 1 deg.
     let s: f64 = (1.0f32 / ZOOM_LEVEL).to_f64()
     let deg_to_rad: f64 = std.f64.PI / 180.0f64
     let prev_zoomed: f32 = 0.0f32
@@ -130,9 +185,14 @@ test "projection_and_fov_math_matches_upstream_matrix_scale" {
         assert rel_err < 1.0e-5f64
 
         let lin: f32 = linear_fov_scale_for(base, true)
-        assert lin > 0.0f32 && lin < 1.0f32
+        assert lin >= marrow.FOV_SCALE_MIN && lin < 1.0f32
         assert approx_eq_f64((base * lin).to_f64(), zf.to_f64(), 1.0e-4f64)
         assert linear_fov_scale_for(base, false) == 1.0f32
+
+        if d >= 5u32 {
+            let sdk_lin: f32 = marrow.fov_scale_for_tangent(base, ZOOM_LEVEL)
+            assert approx_eq_f64(lin.to_f64(), sdk_lin.to_f64(), 1.0e-6f64)
+        }
         d += 1u32
     }
 
@@ -167,8 +227,8 @@ test "projection_and_fov_math_matches_upstream_matrix_scale" {
         assert false
         return
     }
-    assert z_spy < 2.0f32 && z_spy > 1.5f32
-    assert z_spr > z70 && z_spr < z90
+    assert approx_eq_f64(z_spy.to_f64(), 1.6119f64, 1.0e-4f64)
+    assert approx_eq_f64(z_spr.to_f64(), 22.0363f64, 1.0e-4f64)
 }
 
 test "fov_math_fails_closed_on_invalid_inputs" {
@@ -198,6 +258,7 @@ test "smooth_camera_save_and_restore_both_prior_states" {
     })
     assert !o_idle.zooming && !o_idle.started && !o_idle.stopped
     assert o_idle.smooth_camera == .Unchanged
+    assert o_idle.smooth_camera_mode == marrow.SMOOTH_CAMERA_INHERIT
     assert !o_idle.hide_hand && o_idle.projection_scale == 1.0f32
 
     let o_start: ZoomOutput = zoom_step(mut st1, ZoomInput {
@@ -207,6 +268,7 @@ test "smooth_camera_save_and_restore_both_prior_states" {
     smooth1 = apply_smooth_camera_action(smooth1, o_start.smooth_camera)
     assert o_start.zooming && o_start.started && !o_start.stopped
     assert o_start.smooth_camera == .Enable && smooth1
+    assert o_start.smooth_camera_mode == marrow.SMOOTH_CAMERA_FORCE_ON
     assert o_start.hide_hand
     assert st1.currently_zoomed && !st1.original_smooth_camera
 
@@ -218,11 +280,12 @@ test "smooth_camera_save_and_restore_both_prior_states" {
     smooth1 = apply_smooth_camera_action(smooth1, o_hold.smooth_camera)
     assert o_hold.zooming && !o_hold.started && !o_hold.stopped
     assert o_hold.smooth_camera == .Unchanged && smooth1
+    assert o_hold.smooth_camera_mode == marrow.SMOOTH_CAMERA_FORCE_ON
     // Third-person does not suppress first-person hand flag.
     assert !o_hold.hide_hand
     assert !st1.original_smooth_camera
 
-    // Release restores false.
+    // Release restores false and returns override mode to INHERIT.
     let o_stop: ZoomOutput = zoom_step(mut st1, ZoomInput {
         keybind_down: false, screen_open: false, in_world: true,
         is_first_person: true, current_smooth_camera: smooth1, base_fov_deg: 70.0f32,
@@ -230,6 +293,7 @@ test "smooth_camera_save_and_restore_both_prior_states" {
     smooth1 = apply_smooth_camera_action(smooth1, o_stop.smooth_camera)
     assert !o_stop.zooming && !o_stop.started && o_stop.stopped
     assert o_stop.smooth_camera == .Disable && !smooth1
+    assert o_stop.smooth_camera_mode == marrow.SMOOTH_CAMERA_INHERIT
     assert !o_stop.hide_hand && o_stop.projection_scale == 1.0f32
 
     // Case 2: player already had smoothCamera = true; must stay true on release.
@@ -251,13 +315,28 @@ test "smooth_camera_save_and_restore_both_prior_states" {
     })
     smooth2 = apply_smooth_camera_action(smooth2, s_off.smooth_camera)
     assert s_off.stopped && s_off.smooth_camera == .Enable && smooth2
+    assert s_off.smooth_camera_mode == marrow.SMOOTH_CAMERA_INHERIT
 }
 
-test "screen_open_disconnect_and_reset_suppress_and_restore_zoom" {
+test "screen_open_disconnect_panoramic_and_reset_suppress_and_restore_zoom" {
+    let active_flags: u8 = marrow.CAMERA_FLAG_IN_WORLD | marrow.CAMERA_FLAG_INITIALIZED
+    assert camera_is_active_world(marrow.camera_state_default_sim())
+    assert !camera_is_active_world(marrow.camera_state_empty())
+    assert !camera_is_active_world(marrow.CameraState {
+        fov_deg: 90.0f32, option_fov_deg: 70.0f32, hud_fov_deg: 70.0f32,
+        camera_type: marrow.CAMERA_TYPE_FIRST_PERSON,
+        flags: active_flags | marrow.CAMERA_FLAG_PANORAMIC, pad: 0u16,
+    })
+    assert !camera_is_active_world(marrow.CameraState {
+        fov_deg: 70.0f32, option_fov_deg: 70.0f32, hud_fov_deg: 70.0f32,
+        camera_type: marrow.CAMERA_TYPE_FIRST_PERSON,
+        flags: marrow.CAMERA_FLAG_IN_WORLD, pad: 0u16,
+    })
+
     let st: ZoomState = zoom_state_new()
     let smooth: bool = false
 
-    // Pressing C while a screen is open or outside a world never starts zoom.
+    // Pressing zoom while a screen is open or outside a world never starts zoom.
     let blocked_screen: ZoomOutput = zoom_step(mut st, ZoomInput {
         keybind_down: true, screen_open: true, in_world: true,
         is_first_person: true, current_smooth_camera: smooth, base_fov_deg: 70.0f32,
@@ -270,7 +349,7 @@ test "screen_open_disconnect_and_reset_suppress_and_restore_zoom" {
     })
     assert !blocked_world.zooming && !blocked_world.started && blocked_world.smooth_camera == .Unchanged
 
-    // Opening chat/inventory/pause while holding C immediately ends zoom and restores smoothCamera.
+    // Opening chat/inventory/pause while holding zoom immediately ends zoom and restores smoothCamera.
     let started: ZoomOutput = zoom_step(mut st, ZoomInput {
         keybind_down: true, screen_open: false, in_world: true,
         is_first_person: true, current_smooth_camera: smooth, base_fov_deg: 70.0f32,
@@ -284,6 +363,7 @@ test "screen_open_disconnect_and_reset_suppress_and_restore_zoom" {
     })
     smooth = apply_smooth_camera_action(smooth, opened.smooth_camera)
     assert !opened.zooming && opened.stopped && !smooth && !opened.hide_hand
+    assert opened.smooth_camera_mode == marrow.SMOOTH_CAMERA_INHERIT
 
     // Reset while zoomed restores prior smoothCamera (both false and true), and is idempotent.
     let r_idle: ZoomOutput = zoom_reset(mut st)
@@ -296,6 +376,7 @@ test "screen_open_disconnect_and_reset_suppress_and_restore_zoom" {
     })
     let r_true: ZoomOutput = zoom_reset(mut st)
     assert r_true.stopped && !r_true.zooming && r_true.smooth_camera == .Enable
+    assert r_true.smooth_camera_mode == marrow.SMOOTH_CAMERA_INHERIT
     assert !st.currently_zoomed && !st.original_smooth_camera
 
     smooth = false
@@ -328,6 +409,7 @@ test "property_randomized_zoom_sequences_preserve_smooth_camera_invariant" {
             host_smooth = apply_smooth_camera_action(host_smooth, ro.smooth_camera)
             assert !st.currently_zoomed
             assert host_smooth == user_smooth
+            assert marrow.effective_smooth_camera(user_smooth, ro.smooth_camera_mode) == user_smooth
             assert ro.projection_scale == 1.0f32
             assert ro.linear_fov_scale == 1.0f32
             assert !ro.hide_hand
@@ -358,11 +440,15 @@ test "property_randomized_zoom_sequences_preserve_smooth_camera_invariant" {
             assert out.hide_hand == (expect_zoom && first_person)
             if expect_zoom {
                 assert host_smooth
+                assert out.smooth_camera_mode == marrow.SMOOTH_CAMERA_FORCE_ON
+                assert marrow.effective_smooth_camera(user_smooth, out.smooth_camera_mode)
                 assert out.projection_scale == 1.0f32 / ZOOM_LEVEL
                 assert out.tangent_fov_scale == ZOOM_LEVEL
-                assert out.linear_fov_scale > 0.0f32 && out.linear_fov_scale < 1.0f32
+                assert out.linear_fov_scale >= marrow.FOV_SCALE_MIN && out.linear_fov_scale < 1.0f32
             } else {
                 assert host_smooth == user_smooth
+                assert out.smooth_camera_mode == marrow.SMOOTH_CAMERA_INHERIT
+                assert marrow.effective_smooth_camera(user_smooth, out.smooth_camera_mode) == user_smooth
                 assert out.projection_scale == 1.0f32
                 assert out.tangent_fov_scale == 1.0f32
                 assert out.linear_fov_scale == 1.0f32
@@ -386,85 +472,208 @@ test "zero_alloc_budget_on_hot_paths" {
     assert o1.zooming && o1.started
     let o2: ZoomOutput = budget_zoom_reset_probe(mut st)
     assert !o2.zooming && o2.stopped
-    let (p, t, l, h): (f32, f32, f32, bool) = budget_fov_math_probe(90.0f32)
+    let (p, t, l, h, m): (f32, f32, f32, bool, u8) = budget_fov_math_probe(90.0f32)
     assert p > 4.0f32 && t == 0.23f32 && l > 0.2f32 && l < 0.35f32 && h
-}
+    assert m == marrow.SMOOTH_CAMERA_FORCE_ON
 
-test "simhost_lifecycle_apply_screen_suppression_and_shutdown_restore" {
+    // Verify live on_frame_begin + on_client_tick stay strictly zero-alloc on SimHost.
     let s: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        on_init()
+        budget_frame_and_tick_probe()
+        sim_set_zoom_keybind(s, true)
+        budget_frame_and_tick_probe()
+        assert sim_fov(s) == linear_fov_scale_for(70.0f32, true)
+        assert sim_hand_hidden(s)
+        assert sim_smooth_mode(s) == marrow.SMOOTH_CAMERA_FORCE_ON
+        sim_set_zoom_keybind(s, false)
+        budget_frame_and_tick_probe()
+        assert sim_fov(s) == 1.0f32
+        assert !sim_hand_hidden(s)
+        assert sim_smooth_mode(s) == marrow.SMOOTH_CAMERA_INHERIT
+        on_shutdown()
+    }
+}
+
+test "simhost_live_keybind_fov_smooth_camera_perspective_and_shutdown" {
+    let s: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let active: u8 = marrow.CAMERA_FLAG_IN_WORLD | marrow.CAMERA_FLAG_INITIALIZED
 
     provide { marrow.SimHost(s) } {
         // Hooks before on_init are safe no-ops.
         on_frame_begin()
         on_client_tick()
         assert sim_fov(s) == 1.0f32
+        assert sim_smooth_mode(s) == marrow.SMOOTH_CAMERA_INHERIT
+        assert !sim_hand_hidden(s)
 
         on_init()
-        assert sim_fov(s) == 1.0f32
 
-        // On SDK 0.3.6, on_frame_begin stays neutral and does NOT react to raw key C (67).
+        // Raw GLFW key C (67) alone MUST NOT trigger zoom (only bound TBL_KEYBIND does).
         marrow.sim_set_key(s, 67u32, true)
         on_frame_begin()
         assert sim_fov(s) == 1.0f32
+        assert !sim_effective_smooth(s)
+        assert !sim_hand_hidden(s)
         marrow.sim_set_key(s, 67u32, false)
 
-        // Exercise apply_zoom_frame directly against SimHost Gpu + Ui.
-        let live: LiveState = live_state_new()
-        assert live.zoom_key_hash == content.id_hash("logical_zoom", "zoom")
-
-        let z_on: ZoomOutput = apply_zoom_frame(mut live, true, true, true, false, 70.0f32)
-        assert z_on.zooming && z_on.started && z_on.hide_hand && live.last_hide_hand
+        // 1. Default FOV 70, user smoothCamera = false, first-person.
+        sim_set_cam(s, 70.0f32, 70.0f32, marrow.CAMERA_TYPE_FIRST_PERSON, active, false)
+        sim_set_zoom_keybind(s, true)
+        on_frame_begin()
         assert sim_fov(s) == linear_fov_scale_for(70.0f32, true)
+        assert approx_eq_f64((70.0f32 * sim_fov(s)).to_f64(), 18.2976f64, 1.0e-4f64)
+        assert sim_smooth_mode(s) == marrow.SMOOTH_CAMERA_FORCE_ON
+        assert sim_effective_smooth(s)
+        assert sim_hand_hidden(s)
 
-        // Opening a GUI screen while holding zoom clears FOV back to 1.0.
-        marrow.sim_set_gui_screen(s, true, 0u32)
-        let z_scr: ZoomOutput = apply_zoom_frame(mut live, true, true, true, true, 70.0f32)
-        assert !z_scr.zooming && z_scr.stopped && !live.last_hide_hand
-        assert z_scr.smooth_camera == .Disable
+        // 2. Dynamic sprint/speed FOV (80.5 deg) updates scale on the very next frame.
+        sim_set_cam(s, 80.5f32, 70.0f32, marrow.CAMERA_TYPE_FIRST_PERSON, active, false)
+        on_frame_begin()
+        assert sim_fov(s) == linear_fov_scale_for(80.5f32, true)
+        assert approx_eq_f64((80.5f32 * sim_fov(s)).to_f64(), 22.0363f64, 1.0e-4f64)
+
+        // 3. Switching to third-person back/front keeps zoom + smoothCamera, clears hand_hidden.
+        sim_set_cam(s, 70.0f32, 70.0f32, marrow.CAMERA_TYPE_THIRD_PERSON_BACK, active, false)
+        on_frame_begin()
+        assert sim_fov(s) == linear_fov_scale_for(70.0f32, true)
+        assert sim_effective_smooth(s)
+        assert !sim_hand_hidden(s)
+
+        sim_set_cam(s, 70.0f32, 70.0f32, marrow.CAMERA_TYPE_THIRD_PERSON_FRONT, active, false)
+        on_frame_begin()
+        assert !sim_hand_hidden(s)
+
+        // Back to first-person re-hides the hand.
+        sim_set_cam(s, 70.0f32, 70.0f32, marrow.CAMERA_TYPE_FIRST_PERSON, active, false)
+        on_frame_begin()
+        assert sim_hand_hidden(s)
+
+        // 4. Releasing keybind restores FOV 1.0, smoothCamera = false, hand visible.
+        sim_set_zoom_keybind(s, false)
+        on_frame_begin()
         assert sim_fov(s) == 1.0f32
+        assert sim_smooth_mode(s) == marrow.SMOOTH_CAMERA_INHERIT
+        assert !sim_effective_smooth(s)
+        assert !sim_hand_hidden(s)
 
-        // Closing the screen resumes zoom at a custom 90 deg FOV.
-        marrow.sim_set_gui_screen(s, false, 0u32)
-        let z_90: ZoomOutput = apply_zoom_frame(mut live, true, true, true, false, 90.0f32)
-        assert z_90.zooming
-        assert sim_fov(s) == linear_fov_scale_for(90.0f32, true)
-        assert sim_fov(s) != linear_fov_scale_for(70.0f32, true)
+        // 5. Custom FOV 90 with user smoothCamera = true: stays true after release.
+        sim_set_cam(s, 90.0f32, 90.0f32, marrow.CAMERA_TYPE_FIRST_PERSON, active, true)
+        assert sim_effective_smooth(s)
+        sim_set_zoom_keybind(s, true)
+        on_frame_begin()
+        assert approx_eq_f64((90.0f32 * sim_fov(s)).to_f64(), 25.9055f64, 1.0e-4f64)
+        assert sim_effective_smooth(s)
+        assert sim_hand_hidden(s)
 
-        // Releasing restores 1.0.
-        let z_off: ZoomOutput = apply_zoom_frame(mut live, false, true, true, true, 90.0f32)
-        assert !z_off.zooming && z_off.stopped
+        sim_set_zoom_keybind(s, false)
+        on_frame_begin()
         assert sim_fov(s) == 1.0f32
+        assert sim_smooth_mode(s) == marrow.SMOOTH_CAMERA_INHERIT
+        assert sim_effective_smooth(s)
+        assert !sim_hand_hidden(s)
 
-        // Simulate active zoom in the leased LiveState, then verify on_client_tick screen-open and on_shutdown restore.
-        if marrow.state_try_claim<std.Box<LiveState>>() is .Ready { lease } {
-            let sl: [LiveState] = std.Box.view_of_mut<LiveState>(mut lease.value)
-            let _: ZoomOutput = apply_zoom_frame(mut sl[0u64], true, true, true, false, 70.0f32)
-            marrow.state_release<std.Box<LiveState>>(move lease)
-        } else {
-            assert false
-        }
-        assert sim_fov(s) < 1.0f32
+        // 6. Client tick clears zoom immediately when keybind drops (e.g. screen opened) or world disconnects.
+        sim_set_cam(s, 70.0f32, 70.0f32, marrow.CAMERA_TYPE_FIRST_PERSON, active, false)
+        sim_set_zoom_keybind(s, true)
+        on_frame_begin()
+        assert sim_fov(s) < 1.0f32 && sim_hand_hidden(s) && sim_effective_smooth(s)
 
-        marrow.sim_set_gui_screen(s, true, 0u32)
+        sim_set_zoom_keybind(s, false)
         on_client_tick()
-        assert sim_fov(s) == 1.0f32
-        marrow.sim_set_gui_screen(s, false, 0u32)
+        assert sim_fov(s) == 1.0f32 && !sim_hand_hidden(s) && !sim_effective_smooth(s)
 
-        if marrow.state_try_claim<std.Box<LiveState>>() is .Ready { lease } {
-            let sl: [LiveState] = std.Box.view_of_mut<LiveState>(mut lease.value)
-            let _: ZoomOutput = apply_zoom_frame(mut sl[0u64], true, true, true, false, 110.0f32)
-            marrow.state_release<std.Box<LiveState>>(move lease)
-        } else {
-            assert false
-        }
+        // Disconnect (IN_WORLD cleared) while keybind still flagged down.
+        sim_set_zoom_keybind(s, true)
+        on_frame_begin()
         assert sim_fov(s) < 1.0f32
+        sim_set_cam(s, 0.0f32, 70.0f32, marrow.CAMERA_TYPE_FIRST_PERSON, 0u8, false)
+        on_frame_begin()
+        assert sim_fov(s) == 1.0f32 && !sim_hand_hidden(s) && !sim_effective_smooth(s)
+
+        // 7. Panoramic mode never activates zoom.
+        sim_set_cam(s, 90.0f32, 70.0f32, marrow.CAMERA_TYPE_FIRST_PERSON, active | marrow.CAMERA_FLAG_PANORAMIC, false)
+        on_frame_begin()
+        assert sim_fov(s) == 1.0f32 && !sim_hand_hidden(s) && !sim_effective_smooth(s)
+
+        // 8. Host-side reset recovery (e.g. level change clears slot while still zoomed).
+        sim_set_cam(s, 70.0f32, 70.0f32, marrow.CAMERA_TYPE_FIRST_PERSON, active, false)
+        on_frame_begin()
+        assert sim_fov(s) < 1.0f32 && sim_effective_smooth(s)
+        std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+            marrow.sim_camera_clear_slot(mut st, 0u32)
+        })
+        assert sim_fov(s) == 1.0f32 && !sim_effective_smooth(s) && !sim_hand_hidden(s)
+        on_frame_begin()
+        assert sim_fov(s) == linear_fov_scale_for(70.0f32, true)
+        assert sim_effective_smooth(s) && sim_hand_hidden(s)
+
+        // 9. Explicit screen_open parameter in apply_zoom_frame releases cleanly.
+        let live: LiveState = live_state_new()
+        let cam70: marrow.CameraState = marrow.camera_state_default_sim()
+        let _: ZoomOutput = apply_zoom_frame(mut live, true, false, cam70)
+        let z_scr: ZoomOutput = apply_zoom_frame(mut live, true, true, cam70)
+        assert !z_scr.zooming && z_scr.stopped && !z_scr.hide_hand
+        assert z_scr.smooth_camera_mode == marrow.SMOOTH_CAMERA_INHERIT
+
+        // 10. Shutdown while zoomed restores all three overrides and is idempotent.
+        sim_set_cam(s, 110.0f32, 110.0f32, marrow.CAMERA_TYPE_FIRST_PERSON, active, false)
+        sim_set_zoom_keybind(s, true)
+        on_frame_begin()
+        assert approx_eq_f64((110.0f32 * sim_fov(s)).to_f64(), 36.3680f64, 1.0e-4f64)
+        assert sim_effective_smooth(s) && sim_hand_hidden(s)
 
         on_shutdown()
         assert sim_fov(s) == 1.0f32
+        assert sim_smooth_mode(s) == marrow.SMOOTH_CAMERA_INHERIT
+        assert !sim_effective_smooth(s)
+        assert !sim_hand_hidden(s)
 
-        // Repeated shutdown is safe and state box was dropped.
         on_shutdown()
         assert sim_fov(s) == 1.0f32
+    }
+}
+
+test "simhost_multimod_slot_composition_and_quarantine_clear" {
+    let s: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move s)
+
+    // Another mod in slot 1 sets a 0.5x FOV scale and hides the hand.
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+        let _a: bool = marrow.sim_camera_ctrl_set_fov(mut st.cam_ctrl, 1u32, 0.5f32)
+        let _b: bool = marrow.sim_camera_ctrl_set_hand_hidden(mut st.cam_ctrl, 1u32, true)
+        st.fov_scale = marrow.sim_camera_ctrl_fov(st.cam_ctrl)
+        st.hand_hidden = marrow.sim_camera_ctrl_hand_hidden(st.cam_ctrl)
+    })
+
+    provide { marrow.SimHost(s) } {
+        on_init()
+        sim_set_zoom_keybind(s, true)
+        on_frame_begin()
+        let expected: f64 = 0.5f64 * linear_fov_scale_for(70.0f32, true).to_f64()
+        assert approx_eq_f64(sim_fov(s).to_f64(), expected, 1.0e-6f64)
+        assert sim_hand_hidden(s) && sim_effective_smooth(s)
+
+        // Releasing Logical Zoom restores slot 1's exact overrides without clobbering them.
+        sim_set_zoom_keybind(s, false)
+        on_frame_begin()
+        assert sim_fov(s) == 0.5f32
+        assert sim_hand_hidden(s)
+        assert !sim_effective_smooth(s)
+
+        // Simulated quarantine of slot 0 while zoomed also preserves slot 1 and clears slot 0.
+        sim_set_zoom_keybind(s, true)
+        on_frame_begin()
+        assert sim_effective_smooth(s)
+        std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+            marrow.sim_camera_clear_slot(mut st, 0u32)
+        })
+        assert sim_fov(s) == 0.5f32
+        assert sim_hand_hidden(s)
+        assert !sim_effective_smooth(s)
+
+        on_shutdown()
     }
 }

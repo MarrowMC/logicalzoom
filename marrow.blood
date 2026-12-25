@@ -9,7 +9,7 @@ Mod {
     mc: ["26.4.1"]
     license: "MIT"
     authors: ["MarrowMC (unofficial port; original by LogicalGeekBoy and contributors)"]
-    caps: [.Render, .Input, .Hud]
+    caps: [.Render, .Input]
     hooks: [.Init, .Shutdown, .ClientTick, .FrameBegin]
     deps: []
 }

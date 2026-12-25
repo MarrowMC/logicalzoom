@@ -6,7 +6,7 @@ namespace logicalzoom
 // Upstream semantics (`LogicalZoom.java` + `LogicalZoomMixin.java`):
 // - `zoomLevel = (float) 0.23`.
 // - Hold-to-zoom while `keyBinding.isDown()` (suppressed whenever a GUI screen
-//   is open or the client is not in a world).
+//   is open or the client is not in an active, non-panoramic world).
 // - On `zoomStarting()` (`isZooming && !currentlyZoomed`): saves
 //   `originalSmoothCameraEnabled = options.smoothCamera`, marks
 //   `currentlyZoomed = true`, and enables `options.smoothCamera = true`.
@@ -16,7 +16,7 @@ namespace logicalzoom
 // - In `GameRenderer.renderLevel`, scales the world projection matrix in XY by
 //   `1.0f / zoomLevel` (leaving Z and `hudFov` untouched). For a perspective
 //   projection with vertical FOV `f`, `P'[1][1] = (1 / z) / tan(f / 2)`, which
-//   equals an effective vertical FOV of `2 * atan(z * tan(f / 2))`.
+//   equals an effective vertical FOV of `2 * atan(tan(f / 2) / (1 / z))`.
 // - In `GameRenderer.renderItemInHand`, skips `submitHandsWithItems` while
 //   `isZooming && cameraType.isFirstPerson()`.
 
@@ -53,7 +53,7 @@ pub struct ZoomInput {
     pub keybind_down: bool
     /// `true` while any vanilla or Marrow GUI screen (chat, inventory, pause, title) is open.
     pub screen_open: bool
-    /// `true` while the client is connected to an active level with a local player.
+    /// `true` while the client is connected to an active, initialized, non-panoramic level with a local player.
     pub in_world: bool
     /// `true` when `Options.getCameraType().isFirstPerson()`.
     pub is_first_person: bool
@@ -76,10 +76,12 @@ pub struct ZoomOutput {
     pub projection_scale: f32
     /// Tangent-space FOV multiplier (`0.23` while zooming, `1.0` otherwise).
     pub tangent_fov_scale: f32
-    /// Equivalent linear vertical-FOV-degree multiplier (`zoomed_fov_deg / base_fov_deg`), or `1.0` when idle or `base_fov_deg` is invalid.
+    /// Equivalent linear vertical-FOV-degree multiplier (`zoomed_fov_deg / base_fov_deg`), clamped to `[FOV_SCALE_MIN, FOV_SCALE_MAX]`, or `1.0` when idle or `base_fov_deg` is invalid.
     pub linear_fov_scale: f32
     /// Edge-triggered update for `Options.smoothCamera`.
     pub smooth_camera: SmoothCameraAction
+    /// Marrow `SMOOTH_CAMERA_*` override mode (`FORCE_ON` while zooming, `INHERIT` otherwise so the host restores the saved user value).
+    pub smooth_camera_mode: u8
     /// `true` when `FirstPersonHandsAndItemsRenderer.submitHandsWithItems` must be suppressed.
     pub hide_hand: bool
 }
@@ -91,6 +93,13 @@ pub fn zoom_state_new() -> ZoomState {
         currently_zoomed: false,
         original_smooth_camera: false,
     }
+}
+
+/// Returns `true` when `cam` represents an initialized, non-panoramic camera inside an active client world.
+@budget(max_heap_allocs: 0)
+pub fn camera_is_active_world(cam: marrow.CameraState) -> bool {
+    let req: u8 = marrow.CAMERA_FLAG_IN_WORLD | marrow.CAMERA_FLAG_INITIALIZED
+    (cam.flags & req) == req && (cam.flags & marrow.CAMERA_FLAG_PANORAMIC) == 0u8
 }
 
 /// Returns `true` when zoom should be active for the given input flags.
@@ -147,7 +156,8 @@ pub fn zoomed_fov_deg(base_fov_deg: f32) -> Option<f32> {
 /// Computes the linear vertical-FOV-degree multiplier matching upstream's
 /// `projectionMatrix.scale(1.0f / 0.23f, 1.0f / 0.23f, 1.0f)` for `base_fov_deg`.
 ///
-/// Fails closed to `1.0f32` when `zooming` is `false` or `base_fov_deg` is invalid.
+/// Fails closed to `1.0f32` when `zooming` is `false` or `base_fov_deg` is invalid,
+/// and clamps valid results to `[marrow.FOV_SCALE_MIN, marrow.FOV_SCALE_MAX]`.
 @budget(max_heap_allocs: 0)
 pub fn linear_fov_scale_for(base_fov_deg: f32, zooming: bool) -> f32 {
     if !zooming {
@@ -157,10 +167,24 @@ pub fn linear_fov_scale_for(base_fov_deg: f32, zooming: bool) -> f32 {
         return NEUTRAL_SCALE
     }
     let ratio: f32 = zfov / base_fov_deg
-    if !std.f32.is_finite(ratio) || ratio <= 0.0f32 {
+    if !marrow.fov_scale_valid(ratio) {
         return NEUTRAL_SCALE
     }
-    ratio
+    marrow.fov_scale_clamp(ratio)
+}
+
+/// Returns the `marrow.SMOOTH_CAMERA_*` override mode for `zooming`.
+///
+/// Returns `SMOOTH_CAMERA_FORCE_ON` while zooming and `SMOOTH_CAMERA_INHERIT`
+/// when idle so the host saves the player's prior `Options.smoothCamera` state
+/// on zoom start and restores that exact value on zoom end.
+@budget(max_heap_allocs: 0)
+pub fn smooth_camera_override_mode(zooming: bool) -> u8 {
+    if zooming {
+        marrow.SMOOTH_CAMERA_FORCE_ON
+    } else {
+        marrow.SMOOTH_CAMERA_INHERIT
+    }
 }
 
 /// Returns `true` when first-person hands and held items must be hidden.
@@ -209,6 +233,7 @@ pub fn zoom_step(mut state: ZoomState, input: ZoomInput) -> ZoomOutput {
         tangent_fov_scale: tangent_fov_scale(zooming),
         linear_fov_scale: linear_fov_scale_for(input.base_fov_deg, zooming),
         smooth_camera: smooth_action,
+        smooth_camera_mode: smooth_camera_override_mode(zooming),
         hide_hand: should_hide_first_person_hand(zooming, input.is_first_person),
     }
 }
@@ -234,6 +259,7 @@ pub fn zoom_reset(mut state: ZoomState) -> ZoomOutput {
         tangent_fov_scale: NEUTRAL_SCALE,
         linear_fov_scale: NEUTRAL_SCALE,
         smooth_camera: smooth_action,
+        smooth_camera_mode: marrow.SMOOTH_CAMERA_INHERIT,
         hide_hand: false,
     }
 }
